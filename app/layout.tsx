@@ -5,15 +5,24 @@ import "./globals.css";
 import Navbar from "../src/components/Navbar";
 import Footer from "../src/components/Footer";
 
-// Load the Outfit font
-const outfit = Outfit({ 
-  subsets: ["latin"], 
-  variable: "--font-outfit" 
+const outfit = Outfit({
+  subsets: ["latin"],
+  variable: "--font-outfit",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "YB Connect | Premium Mentorship Platform",
-  description: "Connect with verified mentors, book 1:1 sessions, and accelerate your personal and professional growth.",
+  title: "YBC — Your Bridge to Connect | 1:1 Video Mentorship",
+  description:
+    "Connect 1:1 on built-in HD video with verified mentors across 30 domains, run free ATS resume scans, and explore live jobs & events on YBC.",
+  openGraph: {
+    title: "YBC — Your Bridge to Connect",
+    description:
+      "1:1 video mentorship across 30 domains, built-in HD calls, 100% no-show refund protection, and smart ATS resume reviews.",
+    url: "https://ybconnect.in",
+    siteName: "YBC",
+    type: "website",
+  },
 };
 
 export default function RootLayout({
@@ -22,31 +31,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="scroll-smooth" data-scroll-behavior="smooth">
-      {/* Apply the font variable to the body */}
+    <html lang="en" className="scroll-smooth bg-white">
       <body
-        // 1. Keep your classes clean
-        className={`${outfit.variable} font-sans relative min-h-screen flex flex-col`}
-        // 2. Add this as a boolean prop, NOT a class
+        className={`${outfit.variable} font-sans bg-white text-slate-900 relative min-h-screen flex flex-col antialiased selection:bg-[#FBC11A] selection:text-black`}
         suppressHydrationWarning={true}
       >
-        
-        {/* Persistent Background Elements */}
-        <div className="glow-blob top-[10%] left-[-10%] animate-pulse-glow pointer-events-none"></div>
-        <div className="glow-blob glow-blob-gold top-[40%] right-[-10%] animate-pulse-glow pointer-events-none" style={{ animationDelay: "2s" }}></div>
-        <div className="bg-swoosh pointer-events-none"></div>
-
-        {/* Global Navbar */}
         <Navbar />
 
-        {/* Main Page Content */}
-<main className="flex-grow relative z-10 w-full overflow-x-hidden">
-  {children}
-</main>
+        <main className="flex-grow relative z-10 w-full overflow-x-hidden bg-white">
+          {children}
+        </main>
 
-        {/* Global Footer */}
         <Footer />
-        
       </body>
     </html>
   );

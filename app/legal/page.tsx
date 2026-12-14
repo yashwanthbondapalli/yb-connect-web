@@ -1,445 +1,452 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+import Link from "next/link";
 import { motion, Variants } from "framer-motion";
-import { FaShieldHalved, FaArrowRight } from "react-icons/fa6";
-import Link from 'next/link';
+import {
+  FaShieldHalved,
+  FaLock,
+  FaVideoSlash,
+  FaUserCheck,
+  FaChevronDown,
+  FaEnvelope,
+  FaArrowRight,
+} from "react-icons/fa6";
+
+const EFFECTIVE_DATE = "December 14, 2026";
+const SUPPORT_EMAIL = "yashwanthbondapalli@ybconnect.in";
+
+const EASE_SMOOTH: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+const fadeUp: Variants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.55, ease: EASE_SMOOTH },
+  },
+};
+
+interface PolicySection {
+  id: string;
+  num: string;
+  shortLabel: string;
+  title: string;
+  summary: string;
+  paragraphs?: string[];
+  bullets?: { lead: string; text: string }[];
+}
+
+const HIGHLIGHTS = [
+  { icon: FaLock, label: "Your Data Is Never Sold", bg: "bg-blue-50", color: "text-[#0A66C2]" },
+  { icon: FaVideoSlash, label: "1:1 Calls Are Never Recorded", bg: "bg-emerald-50", color: "text-emerald-700" },
+  { icon: FaUserCheck, label: "Delete Account Anytime", bg: "bg-amber-50", color: "text-amber-700" },
+];
+
+const POLICY_SECTIONS: PolicySection[] = [
+  {
+    id: "overview",
+    num: "01",
+    shortLabel: "Overview",
+    title: "Welcome & Your Consent",
+    summary: "Explains in plain English how YBC handles and protects your personal details.",
+    paragraphs: [
+      "This Privacy Policy explains how YBC (“we”, “our”, or “us”) collects, uses, and protects your information when you use the YBC mobile app and website (ybconnect.in).",
+      "We follow Indian privacy laws, including the Digital Personal Data Protection Act, 2023. By creating an account or using YBC, you agree to the practices described on this page.",
+    ],
+  },
+  {
+    id: "collected",
+    num: "02",
+    shortLabel: "What We Collect",
+    title: "Information You Share With Us",
+    summary: "We only collect what is needed to run your profile, bookings, payouts, and alerts.",
+    bullets: [
+      {
+        lead: "Account Details:",
+        text: "Your name, email address, phone number, password, and one-time verification codes.",
+      },
+      {
+        lead: "Public Profile Details:",
+        text: "Details you choose to add to your profile—such as your photo, city, bio, skills, college or work background, portfolio, social links, and mentor session pricing.",
+      },
+      {
+        lead: "Mentor Verification Details:",
+        text: "Work and profile links you share when applying to become a verified mentor. These are reviewed privately and never shown publicly.",
+      },
+      {
+        lead: "Payout & Refund Details:",
+        text: "Bank account or UPI details entered when withdrawing mentor earnings or refunds. These stay strictly private and are never visible on your public profile.",
+      },
+      {
+        lead: "Posts, Reviews & Resume Checker:",
+        text: "Jobs, events, likes, session topics, ratings, support messages, and resumes you choose to upload for resume feedback.",
+      },
+      {
+        lead: "App Alerts & Status:",
+        text: "Basic device preferences needed to send booking reminders, session alerts, and show when a mentor is live.",
+      },
+    ],
+  },
+  {
+    id: "usage",
+    num: "03",
+    shortLabel: "How We Use It",
+    title: "How We Use Your Information",
+    summary: "Used strictly to help you connect with mentors, complete calls, and stay safe.",
+    bullets: [
+      {
+        lead: "Account & Discovery:",
+        text: "Create your learner or mentor account, display your chosen profile details, and help learners find verified mentors across 30 domains.",
+      },
+      {
+        lead: "Bookings & Fair Protection:",
+        text: "Manage IST session slots and verify call attendance duration so mentor payouts and learner no-show refunds work fairly.",
+      },
+      {
+        lead: "Important Updates:",
+        text: "Send verification codes, booking confirmations, call reminders, and verification status updates.",
+      },
+      {
+        lead: "Community Safety:",
+        text: "Stop spam, fake accounts, unsafe links, and misuse across the platform.",
+      },
+    ],
+  },
+  {
+    id: "video",
+    num: "04",
+    shortLabel: "1:1 Video Calls",
+    title: "Camera, Microphone & Private 1:1 Calls",
+    summary: "Camera and mic are used only while you are in a live call. We never record your sessions.",
+    paragraphs: [
+      "YBC requests Camera and Microphone permissions strictly so you can join live 1:1 video and voice mentorship calls inside the YBC app or on your laptop browser.",
+      "We do not record, save, listen to, or watch your video or audio calls. Every call room is private to the two booked participants. We only note join and leave times to confirm our 50% completion and no-show refund protections.",
+    ],
+  },
+  {
+    id: "media",
+    num: "05",
+    shortLabel: "Photos & Resume",
+    title: "Photos, Posters & Resume Checker",
+    summary: "Gallery access is used only when you choose an image, and resumes are never sold.",
+    bullets: [
+      {
+        lead: "Photo & Gallery Access:",
+        text: "Requested only when you upload a profile picture, event banner, portfolio image, or save a poster to your phone.",
+      },
+      {
+        lead: "Automatic Cleanup:",
+        text: "When you replace or delete your profile photo or portfolio picture, the older image is removed automatically.",
+      },
+      {
+        lead: "ATS Resume Checker:",
+        text: "Resumes uploaded for ATS feedback are used solely to generate your score and mentor suggestions. We never sell or share your resume with outside recruiters.",
+      },
+    ],
+  },
+  {
+    id: "payments",
+    num: "06",
+    shortLabel: "Payments",
+    title: "Payments & Financial Safety",
+    summary: "Payments are processed by trusted, regulated Indian payment partners—YBC never sees your card or UPI PIN.",
+    paragraphs: [
+      "All session payments are handled securely through trusted, regulated Indian payment partners. YBC never sees or stores your card number, CVV, bank password, or UPI PIN.",
+      "We retain only basic booking and payment references (such as session amount, receipt reference, and payout or refund status) to manage wallets, process refunds, and follow Indian accounting rules.",
+    ],
+  },
+  {
+    id: "sharing",
+    num: "07",
+    shortLabel: "Sharing",
+    title: "When Information Is Shared",
+    summary: "We never sell, rent, or trade your personal information to advertisers or data brokers.",
+    paragraphs: [
+      "Your personal information belongs to you. We only share minimal details when strictly necessary:",
+    ],
+    bullets: [
+      {
+        lead: "Essential Service Partners:",
+        text: "Trusted partners that help us process payments, send verification emails, and deliver app notifications strictly on YBC’s behalf.",
+      },
+      {
+        lead: "Legal Requirements:",
+        text: "Only if required by Indian law, a valid court order, or to prevent fraud and protect user safety.",
+      },
+    ],
+  },
+  {
+    id: "security",
+    num: "08",
+    shortLabel: "Safety & Retention",
+    title: "How We Protect & Keep Your Data",
+    summary: "Protected with strong security practices and kept only while your account is active.",
+    bullets: [
+      {
+        lead: "Strong Safeguards:",
+        text: "Your account details and sign-in sessions are protected using modern security practices to help prevent unauthorized access.",
+      },
+      {
+        lead: "Retention Period:",
+        text: "We keep your profile active only while your account remains open. Basic payment or payout history may be kept in minimal form only as required by Indian tax and accounting laws.",
+      },
+    ],
+  },
+  {
+    id: "rights",
+    num: "09",
+    shortLabel: "Your Rights",
+    title: "Your Choices & Permanent Account Deletion",
+    summary: "You can edit your profile or permanently delete your account anytime inside the YBC app.",
+    bullets: [
+      {
+        lead: "View & Edit Anytime:",
+        text: "Update your name, photo, bio, email, password, portfolio, or payout details directly inside the app.",
+      },
+      {
+        lead: "Permanent Account Deletion:",
+        text: "Go to Settings → Account Settings → Delete Account inside the YBC app to permanently close your account. Your public profile and login access are removed immediately. If you have a paid upcoming session, please complete or cancel it first so no funds are left pending.",
+      },
+    ],
+  },
+  {
+    id: "age",
+    num: "10",
+    shortLabel: "Age & Updates",
+    title: "Age Requirement & Policy Updates",
+    summary: "YBC is built for learners and professionals aged 18+ (or with guardian consent).",
+    paragraphs: [
+      "YBC is intended for users aged 18 years and older. Users under 18 may use YBC only with permission from a parent or legal guardian. If we learn that details from a child were collected without consent, we will promptly remove them.",
+      "We may update this Privacy Policy as YBC grows. Any important updates will be reflected by the Effective Date at the top of this page.",
+    ],
+  },
+];
 
 export default function PrivacyPolicy() {
-  // Animation Variants
-  const fadeUp: Variants = {
-    hidden: { opacity: 0, y: 30 },
-    visible: { opacity: 1, y: 0, transition: { duration: 0.8, ease: "easeOut" } }
+  const [openMap, setOpenMap] = useState<Record<string, boolean>>(() =>
+    POLICY_SECTIONS.reduce((acc, s) => ({ ...acc, [s.id]: true }), {})
+  );
+  const [activeId, setActiveId] = useState<string>(POLICY_SECTIONS[0].id);
+
+  const toggleSection = (id: string) => {
+    setOpenMap((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const jumpTo = (id: string) => {
+    setActiveId(id);
+    setOpenMap((prev) => ({ ...prev, [id]: true }));
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   };
 
   return (
-    <div className="bg-[#0B0D14] min-h-screen text-white font-sans overflow-x-hidden relative selection:bg-[#FACC15] selection:text-black pb-24">
-      
-      {/* Cinematic Ambient Lighting */}
-      <div className="absolute top-0 left-[50%] -translate-x-1/2 w-[800px] h-[500px] rounded-full blur-[150px] bg-indigo-900/10 pointer-events-none z-0"></div>
-
-      <main className="max-w-4xl mx-auto w-full px-6 py-20 relative z-10 flex flex-col">
-        
-        {/* --- HEADER --- */}
-        <motion.section 
-          initial="hidden" animate="visible" variants={fadeUp}
-          className="text-center w-full mb-16 border-b border-white/10 pb-16"
-        >
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-white/10 bg-white/5 backdrop-blur-md text-[12px] font-bold tracking-[0.2em] uppercase text-[#FACC15] mb-6">
-            <FaShieldHalved /> LEGAL & COMPLIANCE INFRASTRUCTURE
-          </div>
-          
-          <h1 className="text-4xl md:text-5xl font-bold mb-6 font-serif tracking-tight text-white">
-            Comprehensive Privacy Policy
-          </h1>
-          
-          <p className="text-gray-400 text-sm tracking-wide uppercase">
-            Effective Date: June 2026 | Platform: YB Connect
-          </p>
-        </motion.section>
-
-        {/* --- LEGAL CONTENT --- */}
-        <motion.section 
-          initial="hidden" animate="visible" variants={fadeUp} transition={{ delay: 0.2 }}
-          className="prose prose-invert max-w-none text-gray-300 space-y-12"
-        >
-          {/* SECTION 1 */}
-          <div>
-            <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">1. Introduction and Scope</h2>
-            <p className="leading-relaxed text-[15px] mb-4">
-              At YB Connect, serving as the digital infrastructure for the BacktoBase mentorship community, we view data privacy not merely as a regulatory requirement, but as a foundational engineering principle. This Comprehensive Privacy Policy formally dictates the exact parameters, mechanisms, and architectural decisions governing how we collect, process, encrypt, and ultimately anonymize your Personally Identifiable Information (PII). 
-            </p>
-            <p className="leading-relaxed text-[15px] mb-4">
-              This document applies to all interactions within the YB Connect ecosystem, encompassing our cross-platform mobile application, our backend Node.js API infrastructure, and our integrations with third-party service providers. Our data architecture is built strictly on the principle of data minimization—meaning we only request, process, and retain the absolute minimum digital footprint required to facilitate secure, high-quality professional interactions.
-            </p>
-            <p className="leading-relaxed text-[15px]">
-              By registering an account, authenticating your external profiles, or scheduling a consultation through YB Connect, you enter into a legally binding agreement confirming your consent to these data processing practices. If our data handling methodologies do not align with your personal privacy standards, we respectfully ask that you terminate your use of the platform.
-            </p>
-          </div>
-
-          {/* SECTION 2 */}
-          <div>
-            <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">2. Exhaustive Breakdown of Collected Information</h2>
-            <p className="leading-relaxed text-[15px] mb-4">
-              To operate a functional, secure, and automated mentorship marketplace, we must collect specific categories of data. We categorize this into Direct Identifiers, Professional Metadata, and Third-Party API Telemetry.
-            </p>
-            
-            <h3 className="text-lg font-bold text-gray-200 mt-6 mb-2">2.1 Direct Account Identifiers</h3>
-            <p className="leading-relaxed text-[15px] mb-4">
-              Upon registration, we collect your primary contact parameters: Full Legal Name, verified Email Address, and Phone Number. To secure your account, we utilize bcrypt cryptographic algorithms to hash and salt your password locally before it ever enters our database. We do not store, nor can we retrieve, your plaintext password.
-            </p>
-
-            <h3 className="text-lg font-bold text-gray-200 mt-6 mb-2">2.2 Professional Profile & Mentorship Data</h3>
-            <p className="leading-relaxed text-[15px] mb-4">
-              Industry experts and mentors may voluntarily construct a public-facing digital portfolio. This dataset includes your current city of residence, corporate affiliation (Company Name), job designation, a custom biographical summary, an array of technical and soft skills, spoken languages, total years of verified experience, notable achievements, and your requested hourly consultation rate. Furthermore, you may optionally link external social verifiers such as LinkedIn, X (Twitter), or personal portfolio URLs.
-            </p>
-
-            <h3 className="text-lg font-bold text-gray-200 mt-6 mb-2">2.3 Third-Party Integrations (Zoom & Razorpay)</h3>
-            <ul className="list-disc pl-5 space-y-3 text-[15px] text-gray-400 marker:text-[#FACC15]">
-              <li><strong className="text-gray-200">Zoom API Telemetry:</strong> To automate virtual consultation rooms, we initiate a secure OAuth 2.0 handshake with Zoom. We collect and securely store your Zoom Access Tokens, Refresh Tokens, and Account IDs. During active consultations, we process inbound Zoom Webhooks to capture transient metadata: dynamically generated Meeting IDs, Join/Start URLs, and timestamp triggers.</li>
-              <li><strong className="text-gray-200">Financial Integration:</strong> To process escrow payments and mentor payouts, we interact securely with Razorpay. When a mentor requests a withdrawal, we collect a UPI ID, contact email, and phone number specifically for that transaction. <strong>Under no circumstances does YB Connect collect, process, or store your raw credit card numbers, CVV codes, direct banking passwords, bank account numbers, or IFSC/routing codes.</strong> All raw financial data is handled exclusively by Razorpays PCI-DSS compliant infrastructure.</li>
-            </ul>
-
-            <h3 className="text-lg font-bold text-gray-200 mt-6 mb-2">2.4 Automated System Data & Device Telemetry</h3>
-            <p className="leading-relaxed text-[15px]">
-              When utilizing the mobile client, we automatically collect basic operational telemetry to ensure application stability. This includes your devices operating system version, network status, and Expo Push Tokens (utilized strictly to deliver critical, time-sensitive application alerts regarding your scheduled appointments).
-            </p>
-          </div>
-
-          {/* SECTION 3 */}
-          <div>
-            <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">3. Execution and Utilization of Data</h2>
-            <p className="leading-relaxed text-[15px] mb-4">
-              We operate under a strict doctrine: data is solely an operational tool. We emphatically guarantee that YB Connect does not sell, rent, lease, or algorithmically trade your personal data to external marketing agencies, data brokers, or advertising networks. Your data is used exclusively to power the following internal logic engines:
-            </p>
-            <ul className="list-disc pl-5 space-y-3 text-[15px] text-gray-400 marker:text-[#FACC15]">
-              <li><strong className="text-gray-200">Automated Mentorship Routing:</strong> Executing logic to dynamically generate secure 1-on-1 virtual meeting rooms the exact moment an expert accepts a student's request, and routing those specific cryptographic URLs to the appropriate user dashboards.</li>
-              <li><strong className="text-gray-200">Escrow and Session Verification:</strong> We utilize Zoom's webhook data as an automated session stopwatch. By monitoring when participants join and leave a designated room, our backend calculates the precise duration of the consultation. This mathematical verification is required to authorize the release of financial escrow payments to the mentor, ensuring fraud prevention for both parties.</li>
-              <li><strong className="text-gray-200">Identity Verification & Access Control:</strong> Deploying time-sensitive One-Time Passwords (OTPs) to your verified email address to confirm identity before allowing critical account mutations, such as password resets or contact email modifications.</li>
-            </ul>
-          </div>
-
-          {/* SECTION 4 */}
-          <div>
-            <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">4. Enterprise Security Protocols & Data Storage</h2>
-            <p className="leading-relaxed text-[15px] mb-4">
-              The YB Connect ecosystem is fortified by modern, enterprise-grade security protocols designed to prevent unauthorized data exfiltration or interception.
-            </p>
-            <ul className="list-disc pl-5 space-y-3 text-[15px] text-gray-400 marker:text-[#FACC15]">
-              <li><strong className="text-gray-200">Database Isolation:</strong> Our primary data layer is hosted on managed cloud clusters (MongoDB Atlas), protected by strict Network Access Control Lists (IP Whitelisting) and Virtual Private Cloud (VPC) peering limitations.</li>
-              <li><strong className="text-gray-200">Cryptographic Encryption:</strong> All sensitive external credentials, most notably Zoom OAuth keys, are encrypted at rest using advanced AES-256 cipher algorithms. Data in transit between your mobile application and our server endpoints is strictly funneled through enforced HTTPS/TLS 1.3 cryptographic tunnels.</li>
-              <li><strong className="text-gray-200">Stateless Authentication:</strong> User sessions are managed via stateless JSON Web Tokens (JWT) equipped with automated expiration limits, mitigating the risk of hijacked, long-standing connections.</li>
-            </ul>
-          </div>
-
-          {/* SECTION 5 */}
-          <div>
-            <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">5. Account Deletion and Cryptographic Anonymization (Google Play Data Deletion Policy)</h2>
-            <p className="leading-relaxed text-[15px] mb-4">
-              We respect your ultimate authority over your digital presence. However, to maintain the structural integrity of historical financial transactions and consultation ledgers, we deploy a sophisticated hardSoft Delete data anonymization protocol when you request account termination.
-            </p>
-            <p className="leading-relaxed text-[15px] mb-4">
-              Upon initiating the Delete Account sequence within your application settings, the following irreversible actions are immediately executed by our servers:
-            </p>
-            <ul className="list-disc pl-5 space-y-3 text-[15px] text-gray-400 marker:text-[#FACC15]">
-              <li><strong>Identity Erasure:</strong> Your exact Name, Email Address, and Phone Number are permanently overwritten in our database with randomized, cryptographic hexadecimal strings (e.g., "Deleted User").</li>
-              <li><strong>Credential Destruction:</strong> Your hashed password is overwritten with a randomized string, permanently severing any future ability to authenticate. All active JWT session tokens are instantly invalidated.</li>
-              <li><strong>Profile Purge:</strong> All custom profile data—including your biography, professional skills, hourly rates, social media hyperlinks, and profile imagery—is entirely wiped from the `Profile` collection schema.</li>
-              <li><strong>Third-Party Disconnection:</strong> All stored Zoom OAuth credentials (access and refresh tokens) are deleted, severing our application's access to your Zoom account.</li>
-            </ul>
-            <p className="leading-relaxed text-[15px] mt-4">
-              The only data that remains is an anonymous, disconnected ledger record of the consultation (e.g., "A meeting occurred on this date for this amount"), which is legally required for financial auditing and fraud prevention.
-            </p>
-          </div>
-
-          {/* SECTION 6 */}
-          <div>
-            <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">6. Strict Video Session Privacy Protocol</h2>
-            <p className="leading-relaxed text-[15px]">
-              YB Connect leverages the enterprise infrastructure of Zoom to facilitate high-fidelity video consultations. We operate under an absolute policy of non-interference regarding the content of your meetings. Our integration is strictly structural. <strong>We do NOT record, capture, intercept, transcribe, or store any video streams, audio feeds, shared screens, or chat transcripts originating from your Zoom meetings.</strong> The intellectual property and private conversations exchanged during a mentorship session remain entirely confidential between the student and the industry expert.
-            </p>
-          </div>
-
-          {/* SECTION 7 */}
-
-<div>
-  <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">
-    7. Data Retention and Information Lifecycle Management
-  </h2>
-
-  <p className="leading-relaxed text-[15px] mb-4">
-    YB Connect follows a structured data retention framework designed to balance
-    operational efficiency, user privacy, legal obligations, fraud prevention,
-    and financial compliance requirements. We retain personal information only
-    for as long as reasonably necessary to provide platform services, comply
-    with applicable laws, resolve disputes, enforce agreements, and maintain
-    system integrity.
-  </p>
-
-  <p className="leading-relaxed text-[15px] mb-4">
-    User account information, including names, email addresses, contact
-    information, and profile data, remains active while the account is
-    operational. Once an account is deleted through the platform, personally
-    identifiable information is anonymized or removed according to our deletion
-    protocol.
-  </p>
-
-  <p className="leading-relaxed text-[15px]">
-    Certain transaction records, payment references, consultation metadata,
-    audit logs, and dispute-resolution records may be retained when required by
-    applicable taxation laws, financial regulations, anti-fraud requirements,
-    or contractual obligations. Such retained records are stored in a manner
-    that minimizes direct user identification wherever possible.
-  </p>
-</div>
-
-{/* SECTION 8 */}
-
-<div>
-  <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">
-    8. User Rights, Access Controls, and Data Ownership
-  </h2>
-
-  <p className="leading-relaxed text-[15px] mb-4">
-    We believe users should maintain meaningful control over their personal
-    information. Subject to applicable laws and platform requirements, users
-    may exercise the following rights:
-  </p>
-
-  <ul className="list-disc pl-5 space-y-3 text-[15px] text-gray-400 marker:text-[#FACC15]">
-    <li>Request access to information associated with their account.</li>
-    <li>Correct inaccurate or outdated profile information.</li>
-    <li>Update professional credentials and public-facing details.</li>
-    <li>Withdraw previously granted permissions.</li>
-    <li>Disconnect third-party integrations.</li>
-    <li>Request account deletion.</li>
-    <li>Request clarification regarding how information is processed.</li>
-  </ul>
-
-  <p className="leading-relaxed text-[15px] mt-4">
-    YB Connect recognizes that users remain the owners of the information they
-    submit. Our role is limited to processing such information solely for
-    platform functionality, security, payment operations, mentorship matching,
-    and service delivery.
-  </p>
-</div>
-
-{/* SECTION 9 */}
-
-<div>
-  <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">
-    9. Third-Party Services and External Providers
-  </h2>
-
-  <p className="leading-relaxed text-[15px] mb-4">
-    To provide a reliable mentorship experience, YB Connect relies upon
-    selected third-party service providers that perform specialized operational
-    functions.
-  </p>
-
-  <ul className="list-disc pl-5 space-y-3 text-[15px] text-gray-400 marker:text-[#FACC15]">
-    <li>Zoom for virtual meeting infrastructure.</li>
-    <li>Razorpay for payment processing and payouts.</li>
-    <li>MongoDB Atlas for database hosting and management.</li>
-    <li>Email providers for transactional communications.</li>
-    <li>Push notification services for reminders and alerts.</li>
-    <li>Cloud infrastructure providers for backend operations.</li>
-  </ul>
-
-  <p className="leading-relaxed text-[15px] mt-4">
-    Each third-party provider operates under its own privacy practices and
-    security standards. While YB Connect carefully evaluates service providers
-    before integration, we do not control the independent privacy policies of
-    external organizations.
-  </p>
-</div>
-
-{/* SECTION 10 */}
-
-<div>
-  <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">
-    10. Cookies, Analytics, and Similar Technologies
-  </h2>
-
-  <p className="leading-relaxed text-[15px] mb-4">
-    When accessing YB Connect through supported web interfaces, we may utilize
-    cookies, local storage technologies, session identifiers, and similar
-    mechanisms to improve security, authentication, performance, and user
-    experience.
-  </p>
-
-  <ul className="list-disc pl-5 space-y-3 text-[15px] text-gray-400 marker:text-[#FACC15]">
-    <li>Maintaining secure login sessions.</li>
-    <li>Preventing fraudulent activities.</li>
-    <li>Remembering user preferences.</li>
-    <li>Improving application performance.</li>
-    <li>Monitoring platform reliability.</li>
-    <li>Supporting security investigations.</li>
-  </ul>
-
-  <p className="leading-relaxed text-[15px] mt-4">
-    We do not use cookies for selling user profiles to advertising networks or
-    third-party data brokers.
-  </p>
-</div>
-
-{/* SECTION 11 */}
-
-<div>
-  <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">
-    11. Children's Privacy and Age Restrictions
-  </h2>
-
-  <p className="leading-relaxed text-[15px] mb-4">
-    YB Connect is intended for students, professionals, mentors, and industry
-    experts who meet the minimum legal age requirements applicable within their
-    jurisdiction.
-  </p>
-
-  <p className="leading-relaxed text-[15px]">
-    We do not knowingly collect personal information from children under the
-    age of 13 years or any higher minimum age required by local law. If we
-    become aware that such information has been submitted, we will take
-    reasonable steps to remove it from our systems.
-  </p>
-</div>
-
-{/* SECTION 12 */}
-
-<div>
-  <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">
-    12. Security Monitoring and Incident Response
-  </h2>
-
-  <p className="leading-relaxed text-[15px] mb-4">
-    Maintaining the confidentiality, integrity, and availability of user data
-    remains a core operational objective.
-  </p>
-
-  <ul className="list-disc pl-5 space-y-3 text-[15px] text-gray-400 marker:text-[#FACC15]">
-    <li>Continuous infrastructure monitoring.</li>
-    <li>Automated anomaly detection systems.</li>
-    <li>Access control enforcement.</li>
-    <li>Credential rotation policies.</li>
-    <li>Security audits and logging.</li>
-    <li>Vulnerability management processes.</li>
-  </ul>
-
-  <p className="leading-relaxed text-[15px] mt-4">
-    In the event of a verified security incident affecting user information, we
-    will investigate, implement remediation measures, and provide notification
-    where required by law.
-  </p>
-</div>
-
-{/* SECTION 13 */}
-
-<div>
-  <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">
-    13. Artificial Intelligence and Automated Processing
-  </h2>
-
-  <p className="leading-relaxed text-[15px] mb-4">
-    YB Connect may utilize recommendation systems, matching algorithms, fraud
-    detection mechanisms, and AI-assisted technologies to improve mentorship
-    discovery, profile recommendations, scheduling workflows, and operational
-    efficiency.
-  </p>
-
-  <p className="leading-relaxed text-[15px]">
-    These systems are designed to support platform functionality and do not
-    independently make legally binding decisions regarding users.
-  </p>
-</div>
-
-{/* SECTION 14 */}
-
-<div>
-  <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">
-    14. International Data Transfers
-  </h2>
-
-  <p className="leading-relaxed text-[15px]">
-    As a cloud-based platform, YB Connect may process, store, or transfer
-    information across multiple geographic regions through trusted
-    infrastructure providers. Appropriate safeguards are implemented to ensure
-    data receives an appropriate level of protection consistent with applicable
-    privacy standards.
-  </p>
-</div>
-
-{/* SECTION 15 */}
-
-<div>
-  <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">
-    15. Compliance with Applicable Laws
-  </h2>
-
-  <p className="leading-relaxed text-[15px] mb-4">
-    YB Connect strives to operate in accordance with applicable privacy,
-    cybersecurity, consumer protection, and electronic communications
-    regulations.
-  </p>
-
-  <ul className="list-disc pl-5 space-y-3 text-[15px] text-gray-400 marker:text-[#FACC15]">
-    <li>Digital Personal Data Protection Act (DPDP), India.</li>
-    <li>Information Technology Act, India.</li>
-    <li>Industry-standard security frameworks.</li>
-    <li>Payment and financial compliance requirements.</li>
-    <li>Relevant international privacy principles.</li>
-  </ul>
-</div>
-
-{/* SECTION 16 */}
-
-<div>
-  <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">
-    16. Updates to This Privacy Policy
-  </h2>
-
-  <p className="leading-relaxed text-[15px]">
-    We reserve the right to modify, update, or revise this Privacy Policy to
-    reflect changes in technology, legal requirements, platform features,
-    security enhancements, or operational improvements. Continued use of YB
-    Connect after such updates constitutes acceptance of the revised policy.
-  </p>
-</div>
-
-{/* SECTION 17 */}
-
-<div>
-  <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">
-    17. Contact Information and Privacy Requests
-  </h2>
-
-  <p className="leading-relaxed text-[15px] mb-4">
-    Questions, concerns, privacy requests, security reports, or data-related
-    inquiries may be directed to our compliance team.
-  </p>
-
-  <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
-    <p className="mb-2">
-      <strong>Organization:</strong> Yb Connect
-    </p>
-    <p className="mb-2">
-      <strong>Platform:</strong> YB Connect
-    </p>
-    <p className="mb-2">
-      <strong>Email:</strong> yashwanthbondapalli@ybconnect.in
-    </p>
-    <p>
-      <strong>Support:</strong> yashwanthbondapalli@ybconnect.in
-    </p>
-  </div>
-</div>
-
-
-        </motion.section>
-
-       {/* --- BOTTOM CTA CARD --- */}
-        <motion.div 
-          initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeUp}
-          className="mt-24 p-8 sm:p-10 rounded-[2rem] border border-white/10 bg-[#111520]/80 backdrop-blur-xl flex flex-col sm:flex-row items-center justify-between gap-6 relative overflow-hidden"
-        >
-          {/* Decorative glow inside card */}
-          <div className="absolute top-0 right-0 w-64 h-64 bg-[#FACC15]/5 rounded-full blur-[80px] pointer-events-none"></div>
-
-          <div className="relative z-10">
-            <h3 className="text-2xl font-bold text-white mb-3 font-serif">Data Inquiry & Support</h3>
-            <p className="text-[15px] text-gray-400 max-w-md leading-relaxed">
-              Our backend engineering and security compliance teams are available to provide further architectural clarity regarding our encryption standards, webhook tracking, or data retention policies.
-            </p>
-          </div>
-          
-          {/* Replaced <button> with Next.js <Link> */}
-          <Link 
-            href="/contact" 
-            className="relative z-10 whitespace-nowrap bg-transparent border border-[#FACC15] text-[#FACC15] px-8 py-4 rounded-xl font-bold hover:bg-[#FACC15] hover:text-black transition-all duration-300 flex items-center gap-3 shadow-[0_0_20px_rgba(250,204,21,0.15)] hover:shadow-[0_0_30px_rgba(250,204,21,0.3)]"
+    <div className="bg-white min-h-screen text-slate-900 font-sans overflow-x-hidden selection:bg-[#FBC11A] selection:text-black">
+      {/* Top Brand Hero */}
+      <section className="bg-slate-50 border-b border-slate-200 pt-14 pb-12">
+        <div className="max-w-5xl mx-auto px-5 sm:px-8">
+          <motion.div
+            initial="hidden"
+            animate="visible"
+            variants={fadeUp}
+            className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-[0_10px_35px_rgba(15,23,42,0.05)]"
           >
-            Contact Security Team <FaArrowRight />
-          </Link>
-        </motion.div>
+            {/* Dark YBC Brand Ribbon */}
+            <div className="bg-slate-950 text-white px-6 sm:px-9 py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+              <div>
+                <div className="inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-widest text-[#FBC11A] mb-2">
+                  <FaShieldHalved />
+                  <span>YBC Privacy Promise</span>
+                </div>
+                <h1 className="text-2xl sm:text-4xl font-black tracking-tight">
+                  Privacy Policy
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-300 mt-1.5 font-medium">
+                  Effective {EFFECTIVE_DATE} • Platform: YBC (ybconnect.in)
+                </p>
+              </div>
 
+              <div className="flex items-center gap-1.5 self-start sm:self-center">
+                {["Y", "B", "C"].map((letter) => (
+                  <span
+                    key={letter}
+                    className="w-9 h-9 rounded-lg bg-[#FBC11A] text-black text-lg font-black flex items-center justify-center"
+                  >
+                    {letter}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="h-1 bg-[#FBC11A]" />
+
+            {/* Highlights Strip */}
+            <div className="px-6 sm:px-9 py-5 flex flex-wrap gap-3">
+              {HIGHLIGHTS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.label}
+                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full ${item.bg} ${item.color} text-xs font-bold`}
+                  >
+                    <Icon />
+                    <span>{item.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* Main Content + Sticky Sidebar */}
+      <main className="max-w-5xl mx-auto px-5 sm:px-8 py-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Sticky Table of Contents (Desktop) */}
+          <aside className="hidden lg:block lg:col-span-4 sticky top-24">
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5">
+              <div className="text-[11px] font-extrabold uppercase tracking-widest text-slate-400 mb-3 px-2">
+                Jump to Section
+              </div>
+              <nav className="flex flex-col gap-1">
+                {POLICY_SECTIONS.map((sec) => {
+                  const active = activeId === sec.id;
+                  return (
+                    <button
+                      key={sec.id}
+                      type="button"
+                      onClick={() => jumpTo(sec.id)}
+                      className={`text-left px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2.5 ${
+                        active
+                          ? "bg-slate-950 text-[#FBC11A]"
+                          : "text-slate-600 hover:bg-white hover:text-slate-950"
+                      }`}
+                    >
+                      <span className="opacity-75">{sec.num}</span>
+                      <span>{sec.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+          </aside>
+
+          {/* Policy Clauses */}
+          <div className="lg:col-span-8 flex flex-col gap-4">
+            {POLICY_SECTIONS.map((sec) => {
+              const isOpen = !!openMap[sec.id];
+              return (
+                <motion.section
+                  key={sec.id}
+                  id={sec.id}
+                  initial="hidden"
+                  whileInView="visible"
+                  viewport={{ once: true, amount: 0.15 }}
+                  variants={fadeUp}
+                  className="scroll-mt-24 bg-white border border-slate-200 rounded-2xl p-6 shadow-[0_3px_14px_rgba(15,23,42,0.02)]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleSection(sec.id)}
+                    className="w-full flex items-center justify-between gap-3 text-left"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="w-8 h-8 rounded-lg bg-slate-950 text-[#FBC11A] text-xs font-black flex items-center justify-center shrink-0">
+                        {sec.num}
+                      </span>
+                      <h2 className="text-base sm:text-lg font-extrabold text-slate-950">
+                        {sec.title}
+                      </h2>
+                    </div>
+                    <FaChevronDown
+                      className={`text-slate-400 text-xs transition-transform duration-200 shrink-0 ${
+                        isOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+
+                  {/* Plain-English Summary Callout */}
+                  <div className="mt-3.5 px-3.5 py-2.5 rounded-xl bg-slate-50 border-l-[3px] border-[#FBC11A] text-xs sm:text-[13px] text-slate-700 font-medium leading-relaxed">
+                    <span className="font-extrabold text-slate-950">In short: </span>
+                    {sec.summary}
+                  </div>
+
+                  {isOpen && (
+                    <div className="mt-4 pt-4 border-t border-slate-100 space-y-3 text-sm text-slate-600 leading-relaxed font-medium">
+                      {sec.paragraphs?.map((para, i) => (
+                        <p key={i}>{para}</p>
+                      ))}
+
+                      {sec.bullets && (
+                        <ul className="space-y-2.5">
+                          {sec.bullets.map((b, i) => (
+                            <li key={i} className="flex items-start gap-2.5">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#0A66C2] mt-2 shrink-0" />
+                              <span>
+                                <strong className="text-slate-900 font-bold">
+                                  {b.lead}{" "}
+                                </strong>
+                                {b.text}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </motion.section>
+              );
+            })}
+
+            {/* Privacy Desk Contact Card */}
+            <motion.div
+              initial="hidden"
+              whileInView="visible"
+              viewport={{ once: true, amount: 0.2 }}
+              variants={fadeUp}
+              className="mt-4 bg-slate-950 text-white rounded-3xl p-7 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6"
+            >
+              <div>
+                <div className="text-xs font-extrabold uppercase tracking-widest text-[#FBC11A] mb-1.5">
+                  YBC Privacy Desk
+                </div>
+                <h3 className="text-xl font-black mb-2">
+                  Questions about your privacy?
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-300 font-medium max-w-md">
+                  Email us at{" "}
+                  <a
+                    href={`mailto:${SUPPORT_EMAIL}`}
+                    className="text-white underline font-bold"
+                  >
+                    {SUPPORT_EMAIL}
+                  </a>{" "}
+                  or reach our support team anytime. We reply within 48 business
+                  hours.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-3 shrink-0">
+                <a
+                  href={`mailto:${SUPPORT_EMAIL}?subject=YBC%20Privacy%20Inquiry`}
+                  className="inline-flex items-center gap-2 bg-[#FBC11A] text-black px-5 py-3 rounded-xl text-xs font-black hover:bg-[#eab308] transition-colors"
+                >
+                  <FaEnvelope />
+                  <span>Email Desk</span>
+                </a>
+                <Link
+                  href="/terms"
+                  className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/15 border border-white/15 text-white px-5 py-3 rounded-xl text-xs font-bold transition-colors"
+                >
+                  <span>Terms & Rules</span>
+                  <FaArrowRight className="text-[10px]" />
+                </Link>
+              </div>
+            </motion.div>
+          </div>
+        </div>
       </main>
     </div>
   );

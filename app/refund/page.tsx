@@ -1,150 +1,435 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+import Link from "next/link";
 import { motion, Variants } from "framer-motion";
-import { FaScaleBalanced, FaArrowRight, FaRotateLeft } from "react-icons/fa6";
+import {
+  FaShieldHalved,
+  FaWallet,
+  FaHourglassHalf,
+  FaClock,
+  FaChevronDown,
+  FaEnvelope,
+  FaArrowRight,
+  FaCircleCheck,
+  FaCircleXmark,
+} from "react-icons/fa6";
+
+const EFFECTIVE_DATE = "December 14, 2026";
+const SUPPORT_EMAIL = "yashwanthbondapalli@ybconnect.in";
+
+const EASE_SMOOTH: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+const fadeUp: Variants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.55, ease: EASE_SMOOTH },
+  },
+};
+
+interface RefundSection {
+  id: string;
+  num: string;
+  shortLabel: string;
+  title: string;
+  summary: string;
+  paragraphs?: string[];
+  bullets?: { lead: string; text: string }[];
+}
+
+const HIGHLIGHTS = [
+  {
+    icon: FaWallet,
+    label: "100% Refund Wallet on Mentor No-Show",
+    bg: "bg-emerald-50",
+    color: "text-emerald-700",
+  },
+  {
+    icon: FaClock,
+    label: "50% Fair Talk-Time Rule",
+    bg: "bg-blue-50",
+    color: "text-[#0A66C2]",
+  },
+  {
+    icon: FaHourglassHalf,
+    label: "48-Hour Dispute Window",
+    bg: "bg-amber-50",
+    color: "text-amber-700",
+  },
+];
+
+const QUICK_SCENARIOS = [
+  {
+    eligible: true,
+    title: "Mentor cancels or misses your call",
+    outcome: "100% credited to your Refund Wallet for Bank or UPI withdrawal.",
+  },
+  {
+    eligible: true,
+    title: "Verified platform issue blocks the call",
+    outcome: "Booking is automatically protected with a full refund or free reschedule.",
+  },
+  {
+    eligible: false,
+    title: "Learner doesn’t join (Mentor waits 50%+)",
+    outcome: "Marked as Learner No-Show — mentor’s 90% payout stays protected.",
+  },
+  {
+    eligible: false,
+    title: "Session completed (50%+ time together)",
+    outcome: "Session is verified completed and non-refundable unless a valid dispute is filed within 48 hours.",
+  },
+];
+
+const REFUND_SECTIONS: RefundSection[] = [
+  {
+    id: "how-protection-works",
+    num: "01",
+    shortLabel: "How Protection Works",
+    title: "How YBC Protects Your Payment",
+    summary:
+      "Your payment stays protected until your 1:1 session is fairly completed inside YBC.",
+    paragraphs: [
+      "When you pay for a booked 1:1 session on YBC, your payment is held safely until the session finishes. Mentors are only paid after the call is verified as completed under our fair-play rules.",
+      "This system protects learners from missed sessions and protects mentors from unpaid bookings.",
+    ],
+  },
+  {
+    id: "mentor-miss",
+    num: "02",
+    shortLabel: "Mentor Cancels / Misses",
+    title: "100% Refund When a Mentor Cancels or Misses",
+    summary:
+      "If a mentor declines, cancels, or fails to attend your paid session, 100% of your fee returns to your Refund Wallet.",
+    bullets: [
+      {
+        lead: "Mentor Cancellation:",
+        text: "If a mentor cancels a confirmed paid session at any time before the call, 100% of your session fee is credited back to your Refund Wallet.",
+      },
+      {
+        lead: "Mentor No-Show:",
+        text: "If you join your scheduled 1:1 call on time and the mentor fails to show up, the session is marked as a Mentor No-Show and 100% of your fee is returned to your Refund Wallet.",
+      },
+    ],
+  },
+  {
+    id: "completion-rule",
+    num: "03",
+    shortLabel: "50% Completion Rule",
+    title: "50% Talk-Time Completion & +10 Min Grace Window",
+    summary:
+      "Calls unlock 5 minutes early, stay open 10 minutes past end time, and count as completed once both sides talk for at least 50% of the booked time.",
+    paragraphs: [
+      "Every YBC video room unlocks 5 minutes before the scheduled start time and stays open for 10 extra minutes after the scheduled end time so you can easily reconnect if your internet blinks.",
+      "A session is verified as Completed once both the learner and mentor have spent at least 50% of the booked duration together in the call (for example, at least 5 minutes on a 10-minute call, or 15 minutes on a 30-minute call).",
+    ],
+  },
+  {
+    id: "learner-cancel",
+    num: "04",
+    shortLabel: "Learner Cancellations",
+    title: "Learner Cancellations & No-Shows",
+    summary:
+      "Cancel early through the Bookings tab; if a mentor waits for 50% of the booked time while a learner never joins, the call is non-refundable.",
+    bullets: [
+      {
+        lead: "Cancel Inside Bookings:",
+        text: "If your plans change before a session starts, cancel directly inside the Bookings tab so our rules apply transparently.",
+      },
+      {
+        lead: "Learner No-Show (50% Wait Rule):",
+        text: "If your mentor joins the scheduled 1:1 call on time and waits for at least 50% of the booked call duration while you do not join, the session is marked as a Learner No-Show. No refund is issued because the mentor reserved and waited for that slot.",
+      },
+    ],
+  },
+  {
+    id: "technical",
+    num: "05",
+    shortLabel: "Technical Issues",
+    title: "Technical Interruptions & Connectivity",
+    summary:
+      "Platform-side errors are 100% protected; please ensure a stable internet connection on your own device.",
+    bullets: [
+      {
+        lead: "Platform Interruptions:",
+        text: "In the rare case of a verified YBC platform issue that prevents your call from connecting, your booking is automatically protected with a full refund so neither party is penalized.",
+      },
+      {
+        lead: "Personal Network Issues:",
+        text: "If your personal internet drops mid-call, use the +10-minute grace window to rejoin immediately. Sessions missed solely due to personal device or internet outages are not eligible for refunds.",
+      },
+    ],
+  },
+  {
+    id: "withdrawals",
+    num: "06",
+    shortLabel: "Refund Wallet & Timing",
+    title: "Withdrawing From Your Refund Wallet",
+    summary:
+      "Refunds land in your YBC Refund Wallet and can be withdrawn directly to your bank account or UPI.",
+    paragraphs: [
+      "Once a refund is approved or triggered automatically, 100% of the session amount appears in your YBC Refund Wallet inside the app.",
+      "You can withdraw your Refund Wallet balance to your bank account (Account Number + IFSC) or UPI ID. Once requested, transfers typically reflect within 3 to 7 business days depending on your bank.",
+    ],
+  },
+  {
+    id: "disputes",
+    num: "07",
+    shortLabel: "Reporting Issues",
+    title: "48-Hour Dispute & Support Window",
+    summary:
+      "If something went wrong during your session, report it within 48 hours so our team can review and help.",
+    paragraphs: [
+      "If you believe a session was unfairly marked as completed or ended early without proper guidance, please report it via Settings → Report a Problem in the app (or email our support team with your Booking ID) within 48 hours of the scheduled session.",
+      "Our support team reviews call attendance records and resolves verified refund requests fairly.",
+    ],
+  },
+];
 
 export default function RefundPolicy() {
-  // Animation Variants
-  const fadeUp: Variants = {
-    hidden: { opacity: 0, y: 30 },
-    visible: { opacity: 1, y: 0, transition: { duration: 0.8, ease: "easeOut" } }
+  const [openMap, setOpenMap] = useState<Record<string, boolean>>(() =>
+    REFUND_SECTIONS.reduce((acc, s) => ({ ...acc, [s.id]: true }), {})
+  );
+  const [activeId, setActiveId] = useState<string>(REFUND_SECTIONS[0].id);
+
+  const toggleSection = (id: string) => {
+    setOpenMap((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const jumpTo = (id: string) => {
+    setActiveId(id);
+    setOpenMap((prev) => ({ ...prev, [id]: true }));
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   return (
-    <div className="bg-[#0B0D14] min-h-screen text-white font-sans overflow-x-hidden relative selection:bg-[#FACC15] selection:text-black pb-24">
-      
-      {/* Cinematic Ambient Lighting */}
-      <div className="absolute top-0 left-[50%] -translate-x-1/2 w-[800px] h-[500px] rounded-full blur-[150px] bg-indigo-900/10 pointer-events-none z-0"></div>
+    <div className="bg-white min-h-screen text-slate-900 font-sans overflow-x-hidden selection:bg-[#FBC11A] selection:text-black">
+      {/* Top Brand Hero */}
+      <section className="bg-slate-50 border-b border-slate-200 pt-14 pb-12">
+        <div className="max-w-5xl mx-auto px-5 sm:px-8">
+          <motion.div
+            initial="hidden"
+            animate="visible"
+            variants={fadeUp}
+            className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-[0_10px_35px_rgba(15,23,42,0.05)]"
+          >
+            <div className="bg-slate-950 text-white px-6 sm:px-9 py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+              <div>
+                <div className="inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-widest text-[#FBC11A] mb-2">
+                  <FaShieldHalved />
+                  <span>YBC Fair-Play Protection</span>
+                </div>
+                <h1 className="text-2xl sm:text-4xl font-black tracking-tight">
+                  Refund & Cancellation Policy
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-300 mt-1.5 font-medium">
+                  Effective {EFFECTIVE_DATE} • Platform: YBC (ybconnect.in)
+                </p>
+              </div>
 
-      <main className="max-w-4xl mx-auto w-full px-6 py-20 relative z-10 flex flex-col">
-        
-        {/* --- HEADER --- */}
-        <motion.section 
-          initial="hidden" animate="visible" variants={fadeUp}
-          className="text-center w-full mb-16 border-b border-white/10 pb-16"
-        >
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-white/10 bg-white/5 backdrop-blur-md text-[12px] font-bold tracking-[0.2em] uppercase text-[#FACC15] mb-6">
-            <FaScaleBalanced /> FINANCIAL & ESCROW COMPLIANCE
-          </div>
-          
-          <h1 className="text-4xl md:text-5xl font-bold mb-6 font-serif tracking-tight text-white">
-            Refund & Cancellation Policy
-          </h1>
-          
-          <p className="text-gray-400 text-sm tracking-wide uppercase">
-            Effective Date: May 2026 | Organization: YB Connect
-          </p>
-        </motion.section>
-
-        {/* --- LEGAL CONTENT --- */}
-        <motion.section 
-          initial="hidden" animate="visible" variants={fadeUp} transition={{ delay: 0.2 }}
-          className="prose prose-invert max-w-none text-gray-300 space-y-12"
-        >
-          {/* SECTION 1 */}
-          <div>
-            <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">1. Introduction to our Escrow System</h2>
-            <p className="leading-relaxed text-[15px] mb-4">
-              At YB Connect, we utilize a secure Escrow payment system. When a learner books a session, the funds are held securely by our payment gateway (Razorpay). The expert is only paid <strong>after</strong> the video session is successfully completed. This ensures a trustless, risk-free environment for both learners and experts. 
-            </p>
-            <p className="leading-relaxed text-[15px]">
-              Our cancellation policies are strictly designed to respect the time of our high-value industry experts, while simultaneously protecting learners from unfulfilled commitments.
-            </p>
-          </div>
-
-          {/* SECTION 2 */}
-          <div>
-            <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">2. Cancellation by the Learner (Student)</h2>
-            <p className="leading-relaxed text-[15px] mb-4">
-              We understand that schedules change. However, because experts block out valuable time on their calendars for these 1-on-1 sessions, we enforce a strict 24-hour notice period.
-            </p>
-            
-            <ul className="list-disc pl-5 space-y-3 text-[15px] text-gray-400 marker:text-[#FACC15] mb-6">
-              <li><strong className="text-gray-200">The 24-Hour Rule:</strong> You may cancel or reschedule your session entirely free of charge up to 24 hours before the scheduled start time. You will receive a 100% refund.</li>
-              <li><strong className="text-gray-200">Late Cancellations:</strong> Cancellations made less than 24 hours before the scheduled session are <strong>strictly non-refundable</strong>. The expert will be paid for reserving their time.</li>
-              <li><strong className="text-gray-200">Learner No-Show:</strong> If you do not join the Zoom video session within 10 minutes of the scheduled start time, our automated system marks the session as a "Learner No-Show." No refunds will be issued.</li>
-            </ul>
-
-            <div className="bg-white/5 border border-white/10 rounded-xl p-5">
-              <h4 className="text-[#FACC15] font-bold mb-2">Scenario Examples:</h4>
-              <p className="text-sm text-gray-300 mb-2"><strong>Scenario A (Refundable):</strong> You book a session for Friday at 5:00 PM. You realize you are busy and hit 'Cancel' on Thursday at 3:00 PM (26 hours prior). The escrow is released back to your original payment method in full.</p>
-              <p className="text-sm text-gray-300"><strong>Scenario B (Non-Refundable):</strong> You book a session for Friday at 5:00 PM. You attempt to cancel on Friday at 11:00 AM (6 hours prior). Because the expert has already committed this time slot, the refund is denied.</p>
+              <div className="flex items-center gap-1.5 self-start sm:self-center">
+                {["Y", "B", "C"].map((letter) => (
+                  <span
+                    key={letter}
+                    className="w-9 h-9 rounded-lg bg-[#FBC11A] text-black text-lg font-black flex items-center justify-center"
+                  >
+                    {letter}
+                  </span>
+                ))}
+              </div>
             </div>
-          </div>
 
-          {/* SECTION 3 */}
-          <div>
-            <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">3. Cancellation or No-Show by the Expert</h2>
-            <p className="leading-relaxed text-[15px] mb-4">
-              We hold our mentors and industry experts to the highest standards of professionalism. Learners are fully protected against expert absences.
-            </p>
-            <ul className="list-disc pl-5 space-y-3 text-[15px] text-gray-400 marker:text-[#FACC15] mb-6">
-              <li><strong className="text-gray-200">Expert Cancellation:</strong> If an expert cancels a booked session at any time (even 1 minute before), you will immediately receive a 100% full refund, or you may choose to reschedule for free.</li>
-              <li><strong className="text-gray-200">The 10-Minute Rule (Expert No-Show):</strong> We utilize Zoom API Webhooks to track meeting attendance. If the expert fails to join the video session within 10 minutes of the scheduled start time, the session is automatically voided, and you are entitled to a 100% full refund.</li>
-            </ul>
-          </div>
+            <div className="h-1 bg-[#FBC11A]" />
 
-          {/* SECTION 4 */}
-          <div>
-            <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">4. Technical Issues & Platform Outages</h2>
-            <p className="leading-relaxed text-[15px] mb-4">
-              If a session cannot be completed due to severe technical difficulties, the responsibility dictates the refund eligibility:
-            </p>
-            <ul className="list-disc pl-5 space-y-3 text-[15px] text-gray-400 marker:text-[#FACC15]">
-              <li><strong className="text-gray-200">Platform Failures (Zoom / YB Connect):</strong> If the Zoom meeting link fails to generate, or our servers experience downtime preventing the session from occurring, you will receive a 100% refund or a free reschedule.</li>
-              <li><strong className="text-gray-200">User Connectivity Issues:</strong> YB Connect is not responsible for personal internet outages, hardware failures, or network instability on the learner's end. Sessions missed due to user connectivity issues are not eligible for a refund.</li>
-            </ul>
-            <p className="leading-relaxed text-[15px] mt-4 text-gray-300">
-              *If technical issues occur, you must open a support ticket within <strong>12 hours</strong> of the session's end time so our engineers can review the server and connection logs.
-            </p>
-          </div>
-
-          {/* SECTION 5 */}
-          <div>
-            <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">5. Refund Processing Timeline</h2>
-            <p className="leading-relaxed text-[15px] mb-4">
-              When a refund is triggered (either manually by support or automatically by a cancellation), the funds are released from our Razorpay Escrow account directly back to the source.
-            </p>
-            <p className="leading-relaxed text-[15px] mb-4">
-              All approved refunds are processed automatically to your original method of payment (UPI, Credit Card, Debit Card, or NetBanking). 
-            </p>
-            <div className="bg-[#111520] border border-[#1e293b] p-4 rounded-lg inline-block w-full">
-              <p className="text-sm text-[#38bdf8] font-bold"><FaRotateLeft className="inline mr-2" /> Standard Banking Turnaround: 5 to 7 Business Days</p>
-              <p className="text-xs text-gray-400 mt-2">Please note that while YB Connect initiates the refund instantly, the time it takes for the funds to reflect in your account depends entirely on your bank's processing queues and RBI guidelines.</p>
+            <div className="px-6 sm:px-9 py-5 flex flex-wrap gap-3">
+              {HIGHLIGHTS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.label}
+                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full ${item.bg} ${item.color} text-xs font-bold`}
+                  >
+                    <Icon />
+                    <span>{item.label}</span>
+                  </div>
+                );
+              })}
             </div>
+          </motion.div>
+
+          {/* At-a-Glance Scenario Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mt-6">
+            {QUICK_SCENARIOS.map((sc) => (
+              <div
+                key={sc.title}
+                className="bg-white border border-slate-200 rounded-2xl p-4 flex items-start gap-3"
+              >
+                {sc.eligible ? (
+                  <FaCircleCheck className="text-emerald-600 text-base mt-0.5 shrink-0" />
+                ) : (
+                  <FaCircleXmark className="text-slate-400 text-base mt-0.5 shrink-0" />
+                )}
+                <div>
+                  <div className="text-xs sm:text-sm font-extrabold text-slate-950">
+                    {sc.title}
+                  </div>
+                  <p className="text-xs text-slate-600 font-medium mt-0.5 leading-relaxed">
+                    {sc.outcome}
+                  </p>
+                </div>
+              </div>
+            ))}
           </div>
+        </div>
+      </section>
 
-          {/* SECTION 6 */}
-          <div>
-            <h2 className="text-2xl font-bold font-serif text-white mb-4 border-l-4 border-[#FACC15] pl-4">6. Dispute Resolution</h2>
-            <p className="leading-relaxed text-[15px]">
-              If you believe a session was unjustly marked as completed, or if an expert ended the session prematurely without providing the promised guidance, you have a <strong>12-hour window</strong> after the session concludes to file a dispute. Once 12 hours pass, the funds are permanently released to the expert's payout queue and cannot be reversed.
-            </p>
+      {/* Main Content + Sticky TOC */}
+      <main className="max-w-5xl mx-auto px-5 sm:px-8 py-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <aside className="hidden lg:block lg:col-span-4 sticky top-24">
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5">
+              <div className="text-[11px] font-extrabold uppercase tracking-widest text-slate-400 mb-3 px-2">
+                Jump to Section
+              </div>
+              <nav className="flex flex-col gap-1">
+                {REFUND_SECTIONS.map((sec) => {
+                  const active = activeId === sec.id;
+                  return (
+                    <button
+                      key={sec.id}
+                      type="button"
+                      onClick={() => jumpTo(sec.id)}
+                      className={`text-left px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2.5 ${
+                        active
+                          ? "bg-slate-950 text-[#FBC11A]"
+                          : "text-slate-600 hover:bg-white hover:text-slate-950"
+                      }`}
+                    >
+                      <span className="opacity-75">{sec.num}</span>
+                      <span>{sec.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+          </aside>
+
+          <div className="lg:col-span-8 flex flex-col gap-4">
+            {REFUND_SECTIONS.map((sec) => {
+              const isOpen = !!openMap[sec.id];
+              return (
+                <motion.section
+                  key={sec.id}
+                  id={sec.id}
+                  initial="hidden"
+                  whileInView="visible"
+                  viewport={{ once: true, amount: 0.15 }}
+                  variants={fadeUp}
+                  className="scroll-mt-24 bg-white border border-slate-200 rounded-2xl p-6 shadow-[0_3px_14px_rgba(15,23,42,0.02)]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleSection(sec.id)}
+                    className="w-full flex items-center justify-between gap-3 text-left"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="w-8 h-8 rounded-lg bg-slate-950 text-[#FBC11A] text-xs font-black flex items-center justify-center shrink-0">
+                        {sec.num}
+                      </span>
+                      <h2 className="text-base sm:text-lg font-extrabold text-slate-950">
+                        {sec.title}
+                      </h2>
+                    </div>
+                    <FaChevronDown
+                      className={`text-slate-400 text-xs transition-transform duration-200 shrink-0 ${
+                        isOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+
+                  <div className="mt-3.5 px-3.5 py-2.5 rounded-xl bg-slate-50 border-l-[3px] border-[#FBC11A] text-xs sm:text-[13px] text-slate-700 font-medium leading-relaxed">
+                    <span className="font-extrabold text-slate-950">
+                      In short:{" "}
+                    </span>
+                    {sec.summary}
+                  </div>
+
+                  {isOpen && (
+                    <div className="mt-4 pt-4 border-t border-slate-100 space-y-3 text-sm text-slate-600 leading-relaxed font-medium">
+                      {sec.paragraphs?.map((para, i) => (
+                        <p key={i}>{para}</p>
+                      ))}
+
+                      {sec.bullets && (
+                        <ul className="space-y-2.5">
+                          {sec.bullets.map((b, i) => (
+                            <li key={i} className="flex items-start gap-2.5">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#0A66C2] mt-2 shrink-0" />
+                              <span>
+                                <strong className="text-slate-900 font-bold">
+                                  {b.lead}{" "}
+                                </strong>
+                                {b.text}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </motion.section>
+              );
+            })}
+
+            {/* Support CTA */}
+            <motion.div
+              initial="hidden"
+              whileInView="visible"
+              viewport={{ once: true, amount: 0.2 }}
+              variants={fadeUp}
+              className="mt-4 bg-slate-950 text-white rounded-3xl p-7 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6"
+            >
+              <div>
+                <div className="text-xs font-extrabold uppercase tracking-widest text-[#FBC11A] mb-1.5">
+                  Need Refund Help?
+                </div>
+                <h3 className="text-xl font-black mb-2">
+                  Report a session issue within 48 hours
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-300 font-medium max-w-md">
+                  Include your Booking ID when emailing{" "}
+                  <a
+                    href={`mailto:${SUPPORT_EMAIL}`}
+                    className="text-white underline font-bold"
+                  >
+                    {SUPPORT_EMAIL}
+                  </a>{" "}
+                  and our team will review it quickly.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-3 shrink-0">
+                <a
+                  href={`mailto:${SUPPORT_EMAIL}?subject=YBC%20Refund%20Support`}
+                  className="inline-flex items-center gap-2 bg-[#FBC11A] text-black px-5 py-3 rounded-xl text-xs font-black hover:bg-[#eab308] transition-colors"
+                >
+                  <FaEnvelope />
+                  <span>Email Support</span>
+                </a>
+                <Link
+                  href="/terms"
+                  className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/15 border border-white/15 text-white px-5 py-3 rounded-xl text-xs font-bold transition-colors"
+                >
+                  <span>Terms & Rules</span>
+                  <FaArrowRight className="text-[10px]" />
+                </Link>
+              </div>
+            </motion.div>
           </div>
-
-        </motion.section>
-
-        {/* --- BOTTOM CTA CARD --- */}
-        <motion.div 
-          initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeUp}
-          className="mt-24 p-8 sm:p-10 rounded-[2rem] border border-white/10 bg-[#111520]/80 backdrop-blur-xl flex flex-col sm:flex-row items-center justify-between gap-6 relative overflow-hidden"
-        >
-          {/* Decorative glow inside card */}
-          <div className="absolute top-0 right-0 w-64 h-64 bg-[#FACC15]/5 rounded-full blur-[80px] pointer-events-none"></div>
-
-          <div className="relative z-10">
-            <h3 className="text-2xl font-bold text-white mb-3 font-serif">Need to file a dispute?</h3>
-            <p className="text-[15px] text-gray-400 max-w-md leading-relaxed">
-              If you experienced an expert no-show or a severe technical failure, contact our support team immediately. Please include your Booking ID in the email.
-            </p>
-          </div>
-          
-          <a href="mailto:yashwanthbondapalli@ybconnect.in" className="relative z-10 whitespace-nowrap bg-transparent border border-[#FACC15] text-[#FACC15] px-8 py-4 rounded-xl font-bold hover:bg-[#FACC15] hover:text-black transition-all duration-300 flex items-center gap-3 shadow-[0_0_20px_rgba(250,204,21,0.15)] hover:shadow-[0_0_30px_rgba(250,204,21,0.3)]">
-            Email Support Team <FaArrowRight />
-          </a>
-        </motion.div>
-
+        </div>
       </main>
     </div>
   );
