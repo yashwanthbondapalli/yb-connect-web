@@ -62,7 +62,7 @@ const CANDIDATE_API_BASES = Array.from(
   ])
 );
 
-const SESSION_GRACE_MS = 10 * 60 * 1000; // +10 mins past scheduled end
+const SESSION_GRACE_MS = 10 * 60 * 1000; // Strictly +10 mins past scheduled end (matches Mobile App)
 
 let cachedWorkingBaseUrl: string | null = null;
 
@@ -126,6 +126,7 @@ type RoomStatus =
   | 'duplicate_kicked'
   | 'quota_exhausted'
   | 'ended'
+  | 'completed'
   | 'error';
 
 type LayoutMode = 'pip' | 'horizontal_split' | 'vertical_split';
@@ -170,6 +171,36 @@ const QUICK_CHAT_CHIPS = [
 ];
 
 const REACTION_EMOJIS = ['✋', '👍', '👏', '🔥', '💡'];
+
+// Safe scheduled end & hard cutoff helpers (guaranteed +10m max grace, identical to Mobile App)
+function getSessionEndMs(session: SessionMetadata | null): number | null {
+  if (!session) return null;
+  if (session.scheduledEndAt) {
+    const endMs = new Date(session.scheduledEndAt).getTime();
+    if (Number.isFinite(endMs) && endMs > 0) return endMs;
+  }
+  if (session.scheduledAt) {
+    const startMs = new Date(session.scheduledAt).getTime();
+    if (Number.isFinite(startMs) && startMs > 0) {
+      return startMs + (Number(session.durationMinutes) || 30) * 60 * 1000;
+    }
+  }
+  return null;
+}
+
+function getHardCutoffMs(session: SessionMetadata | null): number | null {
+  const endMs = getSessionEndMs(session);
+  if (!endMs) return null;
+  const strictGraceCutoff = endMs + SESSION_GRACE_MS;
+
+  if (session?.hardCutoffAt) {
+    const serverCutoff = new Date(session.hardCutoffAt).getTime();
+    if (Number.isFinite(serverCutoff) && serverCutoff > 0) {
+      return Math.min(serverCutoff, strictGraceCutoff);
+    }
+  }
+  return strictGraceCutoff;
+}
 
 // ============================================================================
 // YBC BRIDGE ARCH WITH WAVING DOTS (EXACT MATCH TO MOBILE APP BRAND IDENTITY)
@@ -223,7 +254,6 @@ function YbcBridgeWaveLogo({
         </clipPath>
       </defs>
 
-      {/* Clipped Dual-Figure Bridge Arch */}
       <g clipPath={`url(#ybcArchClip_${uid})`}>
         <circle cx="54" cy="84" r="67" fill={`url(#ybcLeftGrad_${uid})`} />
         <g clipPath={`url(#ybcRightOverlap_${uid})`}>
@@ -232,7 +262,6 @@ function YbcBridgeWaveLogo({
         <circle cx="60" cy="68" r="42.5" fill={cutoutColor} />
       </g>
 
-      {/* Left Waving Head Dot */}
       <motion.circle
         cx="31"
         cy="11"
@@ -246,7 +275,6 @@ function YbcBridgeWaveLogo({
         }}
       />
 
-      {/* Right Waving Head Dot (Staggered Wave) */}
       <motion.circle
         cx="89"
         cy="11"
@@ -294,16 +322,18 @@ function BouncingDotsLoader({ size = 8 }: { size?: number }) {
 }
 
 // ============================================================================
-// REUSABLE WEBRTC VIDEO TRACK RENDERER (Explicit Non-Zero Size for AdaptiveStream)
+// REUSABLE WEBRTC VIDEO TRACK RENDERER (Auto-Recovers After Track Restarts)
 // ============================================================================
 function LiveKitVideoView({
   track,
   mirror = false,
   contain = false,
+  reattachTick = 0,
 }: {
   track: Track | null;
   mirror?: boolean;
   contain?: boolean;
+  reattachTick?: number;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -312,20 +342,30 @@ function LiveKitVideoView({
     if (!el || !track) return;
 
     track.attach(el);
-    const playPromise = el.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {});
-    }
+
+    const tryPlay = () => {
+      const p = el.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {});
+      }
+    };
+
+    tryPlay();
+    el.addEventListener('loadedmetadata', tryPlay);
+    el.addEventListener('canplay', tryPlay);
 
     return () => {
+      el.removeEventListener('loadedmetadata', tryPlay);
+      el.removeEventListener('canplay', tryPlay);
       track.detach(el);
     };
-  }, [track]);
+  }, [track, track?.sid, reattachTick]);
 
   if (!track) return null;
 
   return (
     <video
+      key={track.sid || 'lk-video'}
       ref={videoRef}
       autoPlay
       playsInline
@@ -367,6 +407,7 @@ function MeetRoomContent() {
   const [screenShareOwner, setScreenShareOwner] = useState<
     'local' | 'remote' | null
   >(null);
+  const [mediaRefreshTick, setMediaRefreshTick] = useState<number>(0);
 
   // Device Selector State
   const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
@@ -421,16 +462,27 @@ function MeetRoomContent() {
   const [togetherSeconds, setTogetherSeconds] = useState<number>(0);
   const [expertWaitSeconds, setExpertWaitSeconds] = useState<number>(0);
 
+  // Refs to prevent stale closures & duplicate disconnect/leave calls
   const roomRef = useRef<Room | null>(null);
   const remoteAudioContainerRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const chatOpenRef = useRef<boolean>(false);
   const isScreenSharingRef = useRef<boolean>(false);
   const isRequestingScreenShareRef = useRef<boolean>(false);
+  const remoteConnectedRef = useRef<boolean>(false);
+  const sessionDataRef = useRef<SessionMetadata | null>(null);
+  const myRoleRef = useRef<'expert' | 'student'>('student');
+  const myNameRef = useRef<string>('Participant');
+  const hasSentLeaveRef = useRef<boolean>(false);
+  const isClosingCallRef = useRef<boolean>(false);
   const securityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reactionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   isScreenSharingRef.current = isScreenSharing;
+  remoteConnectedRef.current = remoteConnected;
+  sessionDataRef.current = sessionData;
+  myRoleRef.current = myRole;
+  myNameRef.current = myName;
 
   useEffect(() => {
     chatOpenRef.current = chatOpen;
@@ -461,14 +513,6 @@ function MeetRoomContent() {
     return () => clearInterval(wmTimer);
   }, []);
 
-  // Cleanup toast timers on unmount
-  useEffect(() => {
-    return () => {
-      if (securityTimerRef.current) clearTimeout(securityTimerRef.current);
-      if (reactionTimerRef.current) clearTimeout(reactionTimerRef.current);
-    };
-  }, []);
-
   const showSecurityAlertBanner = useCallback((text: string) => {
     setSecurityBanner(text);
     if (securityTimerRef.current) clearTimeout(securityTimerRef.current);
@@ -491,57 +535,6 @@ function MeetRoomContent() {
   const otherPeer =
     myRole === 'expert' ? sessionData?.student : sessionData?.expert;
 
-  // Browser privacy curtain when tab is hidden (ONLY when NOT screen sharing) + screenshot hotkey deterrent
-  useEffect(() => {
-    if (status !== 'in_call') {
-      setIsTabHiddenCurtain(false);
-      return;
-    }
-
-    const handleVisibilityChange = () => {
-      if (isScreenSharingRef.current || isRequestingScreenShareRef.current) {
-        setIsTabHiddenCurtain(false);
-        return;
-      }
-      setIsTabHiddenCurtain(document.hidden);
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (isScreenSharingRef.current || isRequestingScreenShareRef.current) {
-        return;
-      }
-      const isPrintScreen = e.key === 'PrintScreen';
-      const isMacShot =
-        (e.metaKey || e.ctrlKey) &&
-        e.shiftKey &&
-        ['3', '4', '5'].includes(e.key);
-      if (isPrintScreen || isMacShot) {
-        e.preventDefault();
-        showSecurityAlertBanner(
-          'Screen recording & screenshots are prohibited during 1:1 sessions.'
-        );
-        sendDataPacket({
-          type: 'security_alert',
-          senderName: (myInfo?.name || myName || 'Participant').split(' ')[0],
-        });
-      }
-    };
-
-    const handleFullscreenChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    window.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      document.removeEventListener('fullscreenchange', handleFullscreenChange);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [status, myInfo?.name, myName, sendDataPacket, showSecurityAlertBanner]);
-
   const formatMMSS = (sec: number) => {
     const absSec = Math.max(0, sec);
     const m = Math.floor(absSec / 60);
@@ -549,12 +542,38 @@ function MeetRoomContent() {
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
+  // Helper to attach & guarantee playback of any remote audio track
+  const ensureRemoteAudioPlaying = useCallback((track: Track) => {
+    const container = remoteAudioContainerRef.current;
+    if (!container || track.kind !== Track.Kind.Audio) return;
+
+    const existingAttached = (track.attachedElements || []) as HTMLAudioElement[];
+    if (existingAttached.length > 0) {
+      existingAttached.forEach((el) => {
+        if (el.paused) {
+          el.play().catch(() => setAudioBlocked(true));
+        }
+      });
+      return;
+    }
+
+    const audioEl = track.attach() as HTMLAudioElement;
+    audioEl.autoplay = true;
+    audioEl.setAttribute('playsinline', 'true');
+    container.appendChild(audioEl);
+    audioEl.play().catch(() => setAudioBlocked(true));
+  }, []);
+
   const reportWebEvent = useCallback(
     async (
       action: 'join' | 'heartbeat' | 'leave' | 'quota_error',
       errorReason?: string
     ) => {
-      if (!requestId || !ticket) return;
+      if (!requestId || !ticket) return null;
+      if (action === 'leave') {
+        if (hasSentLeaveRef.current) return null;
+        hasSentLeaveRef.current = true;
+      }
       try {
         const { json } = await postLivekitWebApi('/livekit/web-session-event', {
           requestId,
@@ -573,15 +592,159 @@ function MeetRoomContent() {
               Math.max(prev, json.data.expertPresentSeconds)
             );
           }
-          if (json.data.forceDisconnect) {
-            roomRef.current?.disconnect();
-            setStatus('ended');
-          }
+          return json.data;
         }
       } catch (e) {}
+      return null;
     },
     [requestId, ticket]
   );
+
+  // Guaranteed full hardware + LiveKit teardown (matches Mobile App safeDisconnectAndLeave)
+  const disconnectAndEndSession = useCallback(
+    async (targetStatus: 'ended' | 'completed' | 'duplicate_kicked') => {
+      if (isClosingCallRef.current) return;
+      isClosingCallRef.current = true;
+
+      setLeaveConfirmOpen(false);
+      setChatOpen(false);
+      setInfoOpen(false);
+      setDeviceModalOpen(false);
+      setIsTabHiddenCurtain(false);
+
+      const room = roomRef.current;
+      roomRef.current = null;
+
+      try {
+        if (room?.localParticipant) {
+          if (room.localParticipant.isScreenShareEnabled) {
+            await room.localParticipant
+              .setScreenShareEnabled(false)
+              .catch(() => {});
+          }
+          await room.localParticipant.setCameraEnabled(false).catch(() => {});
+          await room.localParticipant
+            .setMicrophoneEnabled(false)
+            .catch(() => {});
+
+          room.localParticipant.trackPublications.forEach((pub) => {
+            try {
+              pub.track?.stop();
+            } catch (e) {}
+          });
+        }
+      } catch (e) {}
+
+      try {
+        await room?.disconnect(true);
+      } catch (e) {}
+
+      if (remoteAudioContainerRef.current) {
+        remoteAudioContainerRef.current.innerHTML = '';
+      }
+
+      setLocalCamTrack(null);
+      setRemoteCamTrack(null);
+      setScreenShareTrack(null);
+      setScreenShareOwner(null);
+      setIsScreenSharing(false);
+      setRemoteConnected(false);
+
+      if (targetStatus !== 'duplicate_kicked') {
+        await reportWebEvent('leave');
+      }
+
+      setStatus(targetStatus);
+    },
+    [reportWebEvent]
+  );
+
+  // Full cleanup if user navigates away from the page
+  useEffect(() => {
+    return () => {
+      if (securityTimerRef.current) clearTimeout(securityTimerRef.current);
+      if (reactionTimerRef.current) clearTimeout(reactionTimerRef.current);
+      const room = roomRef.current;
+      if (room) {
+        roomRef.current = null;
+        try {
+          room.localParticipant?.trackPublications.forEach((pub) =>
+            pub.track?.stop()
+          );
+          room.disconnect(true);
+        } catch (e) {}
+      }
+    };
+  }, []);
+
+  // Browser privacy curtain + screenshot hotkey deterrent + immediate cutoff check on tab return
+  useEffect(() => {
+    if (status !== 'in_call') {
+      setIsTabHiddenCurtain(false);
+      return;
+    }
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        // Tab came back to foreground: check if +10m cutoff elapsed while throttled
+        const cutoffMs = getHardCutoffMs(sessionDataRef.current);
+        if (cutoffMs && Date.now() >= cutoffMs) {
+          disconnectAndEndSession('completed');
+          return;
+        }
+        setIsTabHiddenCurtain(false);
+        return;
+      }
+
+      if (isScreenSharingRef.current || isRequestingScreenShareRef.current) {
+        setIsTabHiddenCurtain(false);
+        return;
+      }
+      setIsTabHiddenCurtain(true);
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (isScreenSharingRef.current || isRequestingScreenShareRef.current) {
+        return;
+      }
+      const isPrintScreen = e.key === 'PrintScreen';
+      const isMacShot =
+        (e.metaKey || e.ctrlKey) &&
+        e.shiftKey &&
+        ['3', '4', '5'].includes(e.key);
+      if (isPrintScreen || isMacShot) {
+        e.preventDefault();
+        showSecurityAlertBanner(
+          'Screen recording & screenshots are prohibited during 1:1 sessions.'
+        );
+        const activeSession = sessionDataRef.current;
+        const sender =
+          myRoleRef.current === 'expert'
+            ? activeSession?.expert?.name
+            : activeSession?.student?.name;
+        sendDataPacket({
+          type: 'security_alert',
+          senderName: (sender || myNameRef.current || 'Participant').split(
+            ' '
+          )[0],
+        });
+      }
+    };
+
+    const handleFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [status, disconnectAndEndSession, sendDataPacket, showSecurityAlertBanner]);
 
   const verifyTicketAndFetchSession = useCallback(async () => {
     if (!requestId || !ticket) {
@@ -614,18 +777,24 @@ function MeetRoomContent() {
       }
 
       const payload = json.data;
-      setSessionData(payload.session);
+      const incomingSession: SessionMetadata | null = payload.session || null;
+      setSessionData(incomingSession);
       setMyRole(payload.role);
       setMyName(payload.participantName || 'Participant');
-      setTogetherSeconds(Number(payload.session?.bothConnectedSeconds) || 0);
-      setExpertWaitSeconds(Number(payload.session?.expertPresentSeconds) || 0);
+      setTogetherSeconds(Number(incomingSession?.bothConnectedSeconds) || 0);
+      setExpertWaitSeconds(Number(incomingSession?.expertPresentSeconds) || 0);
 
-      if (payload.session?.scheduledEndAt) {
-        const diff = Math.floor(
-          (new Date(payload.session.scheduledEndAt).getTime() - Date.now()) /
-            1000
-        );
-        setRemainingSeconds(diff);
+      const endMs = getSessionEndMs(incomingSession);
+      const cutoffMs = getHardCutoffMs(incomingSession);
+
+      if (endMs) {
+        setRemainingSeconds(Math.floor((endMs - Date.now()) / 1000));
+      }
+
+      // Immediately block joining if the +10m grace window has already expired
+      if (cutoffMs && Date.now() >= cutoffMs) {
+        setStatus('completed');
+        return;
       }
 
       if (payload.locked) {
@@ -663,99 +832,143 @@ function MeetRoomContent() {
     return () => clearInterval(timer);
   }, [status, unlocksAtIso, verifyTicketAndFetchSession]);
 
-  // Sync tracks & ensure Mobile-to-Web and Web-to-Mobile Screen Share are always subscribed
-  const syncRoomTracks = useCallback((room: Room) => {
-    const localCamPub = room.localParticipant.getTrackPublication(
-      Track.Source.Camera
-    );
-    setLocalCamTrack(
-      localCamPub?.track && !localCamPub.isMuted
-        ? (localCamPub.track as Track)
-        : null
-    );
-    setIsCamEnabled(room.localParticipant.isCameraEnabled);
-    setIsMicEnabled(room.localParticipant.isMicrophoneEnabled);
-    setIsScreenSharing(room.localParticipant.isScreenShareEnabled);
-
-    const localScreenPub = room.localParticipant.getTrackPublication(
-      Track.Source.ScreenShare
-    );
-
-    const remotes = Array.from(room.remoteParticipants.values());
-    if (remotes.length > 0) {
-      const remoteP = remotes[0];
-      setRemoteConnected(true);
-      setRemoteMicMuted(!remoteP.isMicrophoneEnabled);
-
-      const allRemoteVideoPubs = Array.from(
-        remoteP.videoTrackPublications.values()
+  // Sync ALL local & remote tracks (Camera, ScreenShare, Audio) reliably across Mobile ↔ Web
+  const syncRoomTracks = useCallback(
+    (room: Room, bumpMediaTick = false) => {
+      const localCamPub = room.localParticipant.getTrackPublication(
+        Track.Source.Camera
       );
-      const allRemotePubs = Array.from(remoteP.trackPublications.values());
-
-      const remoteCamPub =
-        remoteP.getTrackPublication(Track.Source.Camera) ||
-        allRemoteVideoPubs.find((p) => p.source === Track.Source.Camera);
-
-      const hasActiveRemoteVid = Boolean(
-        remoteCamPub?.track && !remoteCamPub.isMuted
+      const hasLocalCam = Boolean(
+        localCamPub?.track &&
+          !localCamPub.isMuted &&
+          room.localParticipant.isCameraEnabled
       );
-      setRemoteCamMuted(!hasActiveRemoteVid);
-      setRemoteCamTrack(
-        hasActiveRemoteVid ? (remoteCamPub!.track as Track) : null
+      setLocalCamTrack(hasLocalCam ? (localCamPub!.track as Track) : null);
+      setIsCamEnabled(room.localParticipant.isCameraEnabled);
+      setIsMicEnabled(room.localParticipant.isMicrophoneEnabled);
+      setIsScreenSharing(room.localParticipant.isScreenShareEnabled);
+
+      const localScreenPub = room.localParticipant.getTrackPublication(
+        Track.Source.ScreenShare
       );
 
-      const remoteScreenPub: any =
-        remoteP.getTrackPublication(Track.Source.ScreenShare) ||
-        allRemotePubs.find(
-          (p) =>
-            p.source === Track.Source.ScreenShare ||
-            String(p.trackName || '')
-              .toLowerCase()
-              .includes('screen')
-        ) ||
-        allRemoteVideoPubs.find(
-          (p) =>
-            p.trackSid !== remoteCamPub?.trackSid &&
-            p.source !== Track.Source.Camera
+      const remotes = Array.from(room.remoteParticipants.values());
+      if (remotes.length > 0) {
+        const remoteP = remotes[0];
+        setRemoteConnected(true);
+
+        // 1. Force-subscribe & verify playback for every remote audio track
+        const remoteAudioPubs = Array.from(
+          remoteP.audioTrackPublications.values()
+        );
+        let anyRemoteMicActive = false;
+
+        remoteAudioPubs.forEach((pub: any) => {
+          if (typeof pub.setSubscribed === 'function' && !pub.isSubscribed) {
+            pub.setSubscribed(true);
+          }
+          if (pub.track && !pub.isMuted) {
+            ensureRemoteAudioPlaying(pub.track as Track);
+            if (pub.source === Track.Source.Microphone) {
+              anyRemoteMicActive = true;
+            }
+          }
+        });
+
+        setRemoteMicMuted(
+          !(remoteP.isMicrophoneEnabled || anyRemoteMicActive)
         );
 
-      if (remoteScreenPub) {
-        if (
-          typeof remoteScreenPub.setSubscribed === 'function' &&
-          !remoteScreenPub.isSubscribed
-        ) {
-          remoteScreenPub.setSubscribed(true);
+        // 2. Remote camera track
+        const allRemoteVideoPubs = Array.from(
+          remoteP.videoTrackPublications.values()
+        );
+        const allRemotePubs = Array.from(remoteP.trackPublications.values());
+
+        const remoteCamPub: any =
+          remoteP.getTrackPublication(Track.Source.Camera) ||
+          allRemoteVideoPubs.find((p) => p.source === Track.Source.Camera);
+
+        if (remoteCamPub) {
+          if (
+            typeof remoteCamPub.setSubscribed === 'function' &&
+            !remoteCamPub.isSubscribed
+          ) {
+            remoteCamPub.setSubscribed(true);
+          }
+          if (typeof remoteCamPub.setEnabled === 'function') {
+            remoteCamPub.setEnabled(true);
+          }
         }
-        if (typeof remoteScreenPub.setEnabled === 'function') {
-          remoteScreenPub.setEnabled(true);
+
+        const hasActiveRemoteVid = Boolean(
+          remoteCamPub?.track && !remoteCamPub.isMuted
+        );
+        setRemoteCamMuted(!hasActiveRemoteVid);
+        setRemoteCamTrack(
+          hasActiveRemoteVid ? (remoteCamPub.track as Track) : null
+        );
+
+        // 3. Remote / local screen share track
+        const remoteScreenPub: any =
+          remoteP.getTrackPublication(Track.Source.ScreenShare) ||
+          allRemotePubs.find(
+            (p) =>
+              p.source === Track.Source.ScreenShare ||
+              String(p.trackName || '')
+                .toLowerCase()
+                .includes('screen')
+          ) ||
+          allRemoteVideoPubs.find(
+            (p) =>
+              p.trackSid !== remoteCamPub?.trackSid &&
+              p.source !== Track.Source.Camera
+          );
+
+        if (remoteScreenPub) {
+          if (
+            typeof remoteScreenPub.setSubscribed === 'function' &&
+            !remoteScreenPub.isSubscribed
+          ) {
+            remoteScreenPub.setSubscribed(true);
+          }
+          if (typeof remoteScreenPub.setEnabled === 'function') {
+            remoteScreenPub.setEnabled(true);
+          }
+        }
+
+        if (remoteScreenPub?.track && !remoteScreenPub.isMuted) {
+          setScreenShareTrack(remoteScreenPub.track as Track);
+          setScreenShareOwner('remote');
+        } else if (localScreenPub?.track && !localScreenPub.isMuted) {
+          setScreenShareTrack(localScreenPub.track as Track);
+          setScreenShareOwner('local');
+        } else {
+          setScreenShareTrack(null);
+          setScreenShareOwner(null);
+        }
+      } else {
+        setRemoteConnected(false);
+        setRemoteCamTrack(null);
+        setRemoteCamMuted(true);
+        setRemoteMicMuted(false);
+        setRemoteHandRaised(false);
+
+        if (localScreenPub?.track && !localScreenPub.isMuted) {
+          setScreenShareTrack(localScreenPub.track as Track);
+          setScreenShareOwner('local');
+        } else {
+          setScreenShareTrack(null);
+          setScreenShareOwner(null);
         }
       }
 
-      if (remoteScreenPub?.track && !remoteScreenPub.isMuted) {
-        setScreenShareTrack(remoteScreenPub.track as Track);
-        setScreenShareOwner('remote');
-      } else if (localScreenPub?.track && !localScreenPub.isMuted) {
-        setScreenShareTrack(localScreenPub.track as Track);
-        setScreenShareOwner('local');
-      } else {
-        setScreenShareTrack(null);
-        setScreenShareOwner(null);
+      if (bumpMediaTick) {
+        setMediaRefreshTick((t) => t + 1);
       }
-    } else {
-      setRemoteConnected(false);
-      setRemoteCamTrack(null);
-      setRemoteCamMuted(true);
-      setRemoteHandRaised(false);
-
-      if (localScreenPub?.track && !localScreenPub.isMuted) {
-        setScreenShareTrack(localScreenPub.track as Track);
-        setScreenShareOwner('local');
-      } else {
-        setScreenShareTrack(null);
-        setScreenShareOwner(null);
-      }
-    }
-  }, []);
+    },
+    [ensureRemoteAudioPlaying]
+  );
 
   const loadMediaDevices = useCallback(async () => {
     try {
@@ -774,6 +987,8 @@ function MeetRoomContent() {
 
   const startCall = async () => {
     try {
+      isClosingCallRef.current = false;
+      hasSentLeaveRef.current = false;
       setStatus('connecting');
 
       const { res, json } = await postLivekitWebApi('/livekit/web-token', {
@@ -793,50 +1008,63 @@ function MeetRoomContent() {
       }
 
       const { token, wsUrl, session } = json.data;
-      if (session) setSessionData(session);
-
-      if (roomRef.current) {
-        await roomRef.current.disconnect();
+      if (session) {
+        setSessionData(session);
+        const cutoffMs = getHardCutoffMs(session);
+        if (cutoffMs && Date.now() >= cutoffMs) {
+          setStatus('completed');
+          return;
+        }
       }
 
+      if (roomRef.current) {
+        try {
+          await roomRef.current.disconnect(true);
+        } catch (e) {}
+      }
+
+      // 1:1 Reliability Config: disables adaptiveStream/dynacast pausing & keeps local tracks alive on mute
       const room = new Room({
-        adaptiveStream: true,
-        dynacast: true,
+        adaptiveStream: false,
+        dynacast: false,
+        stopLocalTrackOnUnpublish: false,
         videoCaptureDefaults: {
           resolution: VideoPresets.h720.resolution,
+        },
+        publishDefaults: {
+          simulcast: false,
         },
       });
       roomRef.current = room;
 
-      room.on(RoomEvent.ParticipantConnected, () => syncRoomTracks(room));
+      room.on(RoomEvent.ParticipantConnected, () => syncRoomTracks(room, true));
       room.on(RoomEvent.ParticipantDisconnected, () => syncRoomTracks(room));
       room.on(RoomEvent.TrackPublished, (publication: any) => {
         if (typeof publication?.setSubscribed === 'function') {
           publication.setSubscribed(true);
         }
-        syncRoomTracks(room);
+        syncRoomTracks(room, true);
       });
-      room.on(RoomEvent.TrackUnpublished, () => syncRoomTracks(room));
-      room.on(RoomEvent.LocalTrackPublished, () => syncRoomTracks(room));
-      room.on(RoomEvent.LocalTrackUnpublished, () => syncRoomTracks(room));
+      room.on(RoomEvent.TrackUnpublished, () => syncRoomTracks(room, true));
+      room.on(RoomEvent.LocalTrackPublished, () => syncRoomTracks(room, true));
+      room.on(RoomEvent.LocalTrackUnpublished, () => syncRoomTracks(room, true));
       room.on(RoomEvent.TrackMuted, () => syncRoomTracks(room));
-      room.on(RoomEvent.TrackUnmuted, () => syncRoomTracks(room));
-      room.on(RoomEvent.TrackStreamStateChanged, () => syncRoomTracks(room));
+      room.on(RoomEvent.TrackUnmuted, () => syncRoomTracks(room, true));
+      room.on(RoomEvent.TrackStreamStateChanged, () =>
+        syncRoomTracks(room, true)
+      );
 
       room.on(RoomEvent.TrackSubscribed, (track) => {
-        syncRoomTracks(room);
-        if (
-          track.kind === Track.Kind.Audio &&
-          remoteAudioContainerRef.current
-        ) {
-          const audioEl = track.attach();
-          remoteAudioContainerRef.current.appendChild(audioEl);
+        if (track.kind === Track.Kind.Audio) {
+          track.detach().forEach((el) => el.remove());
+          ensureRemoteAudioPlaying(track);
         }
+        syncRoomTracks(room, true);
       });
 
       room.on(RoomEvent.TrackUnsubscribed, (track) => {
         track.detach().forEach((el) => el.remove());
-        syncRoomTracks(room);
+        syncRoomTracks(room, true);
       });
 
       room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
@@ -847,6 +1075,9 @@ function MeetRoomContent() {
 
       room.on(RoomEvent.ConnectionStateChanged, (state) => {
         setIsReconnecting(state === ConnectionState.Reconnecting);
+        if (state === ConnectionState.Connected) {
+          syncRoomTracks(room, true);
+        }
       });
 
       room.on(RoomEvent.AudioPlaybackStatusChanged, () => {
@@ -858,12 +1089,18 @@ function MeetRoomContent() {
           const rawString = new TextDecoder().decode(payload);
           const parsed = JSON.parse(rawString);
 
+          const activeSession = sessionDataRef.current;
+          const peerName =
+            myRoleRef.current === 'expert'
+              ? activeSession?.student?.name
+              : activeSession?.expert?.name;
+
           if (parsed.type === 'chat' && typeof parsed.text === 'string') {
             const incomingMsg: ChatMessage = {
               id: String(parsed.id || `${Date.now()}_${Math.random()}`),
               senderIdentity: participant?.identity || 'remote',
               senderName: String(
-                parsed.senderName || otherPeer?.name || 'Participant'
+                parsed.senderName || peerName || 'Participant'
               ).slice(0, 60),
               text: parsed.text.trim().slice(0, 500),
               timestamp: new Date().toLocaleTimeString('en-US', {
@@ -886,9 +1123,7 @@ function MeetRoomContent() {
             setFloatingReaction({
               emoji: parsed.emoji,
               sender:
-                parsed.senderName ||
-                otherPeer?.name?.split(' ')[0] ||
-                'Peer',
+                parsed.senderName || peerName?.split(' ')[0] || 'Peer',
             });
             if (reactionTimerRef.current)
               clearTimeout(reactionTimerRef.current);
@@ -899,12 +1134,16 @@ function MeetRoomContent() {
           } else if (parsed.type === 'hand_raise') {
             setRemoteHandRaised(Boolean(parsed.raised));
           } else if (parsed.type === 'screen_share_state') {
-            setTimeout(() => syncRoomTracks(room), 150);
+            // Mobile notifies right after screen share stop or cam/mic toggle -> resync video & audio
+            syncRoomTracks(room, true);
+            setTimeout(() => {
+              if (roomRef.current === room) {
+                syncRoomTracks(room, true);
+              }
+            }, 350);
           } else if (parsed.type === 'security_alert') {
             const peerFirst =
-              parsed.senderName ||
-              otherPeer?.name?.split(' ')[0] ||
-              'Participant';
+              parsed.senderName || peerName?.split(' ')[0] || 'Participant';
             showSecurityAlertBanner(
               `Privacy Alert: ${peerFirst} attempted a screen capture (blocked).`
             );
@@ -913,23 +1152,36 @@ function MeetRoomContent() {
       });
 
       room.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
+        if (isClosingCallRef.current) return;
         if (reason === DisconnectReason.DUPLICATE_IDENTITY) {
-          setStatus('duplicate_kicked');
+          disconnectAndEndSession('duplicate_kicked');
           return;
         }
-        reportWebEvent('leave');
-        setStatus('ended');
+        const cutoffMs = getHardCutoffMs(sessionDataRef.current);
+        const expired = Boolean(cutoffMs && Date.now() >= cutoffMs);
+        disconnectAndEndSession(expired ? 'completed' : 'ended');
       });
 
       await room.connect(wsUrl, token);
       setStatus('in_call');
-      await reportWebEvent('join');
+
+      const joinRes = await reportWebEvent('join');
+      if (joinRes?.forceDisconnect) {
+        await disconnectAndEndSession('completed');
+        return;
+      }
 
       try {
         await room.localParticipant.enableCameraAndMicrophone();
       } catch (mediaErr) {}
 
-      syncRoomTracks(room);
+      try {
+        await room.startAudio();
+      } catch (e) {
+        setAudioBlocked(!room.canPlaybackAudio);
+      }
+
+      syncRoomTracks(room, true);
       loadMediaDevices();
     } catch (err: any) {
       const msg = String(err?.message || '').toLowerCase();
@@ -954,40 +1206,48 @@ function MeetRoomContent() {
     }
   };
 
+  // Rock-solid 1s session timer (enforces strict +10m hard stop) & 25s heartbeat
   useEffect(() => {
     if (status !== 'in_call') return;
 
-    const heartbeatInterval = setInterval(() => {
-      reportWebEvent('heartbeat');
+    const heartbeatInterval = setInterval(async () => {
+      const data = await reportWebEvent('heartbeat');
+      if (data?.forceDisconnect) {
+        disconnectAndEndSession('completed');
+      }
     }, 25000);
 
     const clockInterval = setInterval(() => {
-      if (myRole === 'expert' || remoteConnected) {
+      const activeSession = sessionDataRef.current;
+
+      if (myRoleRef.current === 'expert' || remoteConnectedRef.current) {
         setExpertWaitSeconds((prev) => prev + 1);
       }
-      if (remoteConnected) {
+      if (remoteConnectedRef.current) {
         setTogetherSeconds((prev) => prev + 1);
       }
 
-      if (sessionData?.scheduledEndAt) {
-        const endMs = new Date(sessionData.scheduledEndAt).getTime();
+      const endMs = getSessionEndMs(activeSession);
+      const cutoffMs = getHardCutoffMs(activeSession);
+
+      if (endMs) {
         const diffSec = Math.floor((endMs - Date.now()) / 1000);
         setRemainingSeconds(diffSec);
 
-        const cutoffMs = sessionData.hardCutoffAt
-          ? new Date(sessionData.hardCutoffAt).getTime()
-          : endMs + SESSION_GRACE_MS;
-
-        if (Date.now() > cutoffMs) {
-          roomRef.current?.disconnect();
-          setStatus('ended');
+        // Strictly end session when +10m grace expires (matches Mobile App diffSec <= -600)
+        if (diffSec <= -600 || (cutoffMs && Date.now() >= cutoffMs)) {
+          clearInterval(clockInterval);
+          clearInterval(heartbeatInterval);
+          disconnectAndEndSession('completed');
         }
       }
     }, 1000);
 
     const handleBeforeUnload = () => {
       reportWebEvent('leave');
-      roomRef.current?.disconnect();
+      try {
+        roomRef.current?.disconnect(true);
+      } catch (e) {}
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
 
@@ -996,7 +1256,7 @@ function MeetRoomContent() {
       clearInterval(clockInterval);
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, [status, reportWebEvent, remoteConnected, myRole, sessionData]);
+  }, [status, reportWebEvent, disconnectAndEndSession]);
 
   const handleSendChat = async (overrideText?: string) => {
     const textToSend = (overrideText ?? draftMessage).trim();
@@ -1059,18 +1319,34 @@ function MeetRoomContent() {
     const room = roomRef.current;
     if (!room) return;
     const next = !isMicEnabled;
-    await room.localParticipant.setMicrophoneEnabled(next);
-    setIsMicEnabled(next);
-    syncRoomTracks(room);
+    try {
+      await room.localParticipant.setMicrophoneEnabled(next);
+      setIsMicEnabled(room.localParticipant.isMicrophoneEnabled);
+      syncRoomTracks(room);
+      await sendDataPacket({
+        type: 'screen_share_state',
+        active: room.localParticipant.isScreenShareEnabled,
+        mic: room.localParticipant.isMicrophoneEnabled,
+        cam: room.localParticipant.isCameraEnabled,
+      });
+    } catch (e) {}
   };
 
   const toggleCam = async () => {
     const room = roomRef.current;
     if (!room) return;
     const next = !isCamEnabled;
-    await room.localParticipant.setCameraEnabled(next);
-    setIsCamEnabled(next);
-    syncRoomTracks(room);
+    try {
+      await room.localParticipant.setCameraEnabled(next);
+      setIsCamEnabled(room.localParticipant.isCameraEnabled);
+      syncRoomTracks(room, true);
+      await sendDataPacket({
+        type: 'screen_share_state',
+        active: room.localParticipant.isScreenShareEnabled,
+        mic: room.localParticipant.isMicrophoneEnabled,
+        cam: room.localParticipant.isCameraEnabled,
+      });
+    } catch (e) {}
   };
 
   const flipOrSwitchCamera = async () => {
@@ -1094,7 +1370,7 @@ function MeetRoomContent() {
           setFacingMode(nextMode);
         }
       }
-      syncRoomTracks(room);
+      syncRoomTracks(room, true);
     } catch (e) {}
   };
 
@@ -1113,11 +1389,11 @@ function MeetRoomContent() {
       await room.localParticipant.setScreenShareEnabled(next, { audio: true });
       const activeNow = room.localParticipant.isScreenShareEnabled;
       setIsScreenSharing(activeNow);
-      syncRoomTracks(room);
+      syncRoomTracks(room, true);
       await sendDataPacket({ type: 'screen_share_state', active: activeNow });
     } catch (e) {
       setIsScreenSharing(false);
-      syncRoomTracks(room);
+      syncRoomTracks(room, true);
     } finally {
       isRequestingScreenShareRef.current = false;
       setIsTogglingScreenShare(false);
@@ -1142,17 +1418,9 @@ function MeetRoomContent() {
   };
 
   const confirmLeaveCall = async () => {
-    setLeaveConfirmOpen(false);
-    try {
-      if (isScreenSharingRef.current) {
-        await roomRef.current?.localParticipant
-          .setScreenShareEnabled(false)
-          .catch(() => {});
-      }
-    } catch (e) {}
-    await reportWebEvent('leave');
-    roomRef.current?.disconnect();
-    setStatus('ended');
+    const cutoffMs = getHardCutoffMs(sessionDataRef.current);
+    const expired = Boolean(cutoffMs && Date.now() >= cutoffMs);
+    await disconnectAndEndSession(expired ? 'completed' : 'ended');
   };
 
   // 50% Fair-Play Thresholds (Synced with Mobile App & Backend)
@@ -1226,9 +1494,9 @@ function MeetRoomContent() {
     const personRole = isLocal
       ? myRole === 'expert'
         ? 'Mentor'
-        : 'Student'
+        : 'Learner'
       : myRole === 'expert'
-      ? 'Student'
+      ? 'Learner'
       : 'Mentor';
     const initials = (isLocal ? myInfo?.name || myName : otherPeer?.name || 'U')
       .split(' ')
@@ -1255,6 +1523,7 @@ function MeetRoomContent() {
             track={track}
             mirror={isLocal && facingMode === 'user'}
             contain={false}
+            reattachTick={mediaRefreshTick}
           />
         ) : isLocal || remoteConnected ? (
           <div className="flex flex-col items-center justify-center p-4 text-center z-10">
@@ -1361,7 +1630,6 @@ function MeetRoomContent() {
           onClick={() => status === 'in_call' && setInfoOpen(true)}
           className="flex items-center gap-2.5 text-left min-w-0 max-w-[58%] md:max-w-[60%] hover:bg-[#141923] px-2 py-1 rounded-xl transition cursor-pointer"
         >
-          {/* Compact YBC Bridge + Waving Dots Emblem */}
           <div className="bg-[#141923] border border-[#252F42] px-2.5 py-1.5 rounded-xl flex items-center gap-2 shrink-0">
             <YbcBridgeWaveLogo width={36} cutoutColor="#141923" />
             <span className="hidden sm:inline-block text-[10px] font-black tracking-wider text-[#FBC11A] border-l border-[#252F42] pl-2">
@@ -1402,6 +1670,7 @@ function MeetRoomContent() {
                 <button
                   onClick={() => {
                     roomRef.current?.startAudio();
+                    if (roomRef.current) syncRoomTracks(roomRef.current);
                     setAudioBlocked(false);
                   }}
                   className="bg-[#FBC11A] text-[#0B0E14] text-xs font-extrabold px-3 py-1.5 rounded-full flex items-center gap-1.5 animate-pulse cursor-pointer"
@@ -1552,7 +1821,7 @@ function MeetRoomContent() {
               <div className="flex justify-between">
                 <span className="text-[#94A3B8]">Joining As:</span>
                 <span className="font-bold text-white">
-                  {myName} ({myRole === 'expert' ? 'Mentor' : 'Student'})
+                  {myName} ({myRole === 'expert' ? 'Mentor' : 'Learner'})
                 </span>
               </div>
               <div className="flex justify-between">
@@ -1577,7 +1846,7 @@ function MeetRoomContent() {
                   ● Room Unlocked &amp; Ready
                 </span>
                 <h2 className="text-lg md:text-xl font-extrabold mt-0.5 text-[#F8FAFC]">
-                  Join as {myName} ({myRole === 'expert' ? 'Mentor' : 'Student'}
+                  Join as {myName} ({myRole === 'expert' ? 'Mentor' : 'Learner'}
                   )
                 </h2>
               </div>
@@ -1613,7 +1882,6 @@ function MeetRoomContent() {
         {status === 'in_call' && (
           <>
             <div className="flex-1 h-full relative flex flex-col overflow-hidden">
-              {/* CASE 1: SCREEN SHARE ACTIVE (Works for both Mobile-to-Web & Web-to-Mobile) */}
               {screenShareTrack ? (
                 <div className="w-full h-full flex flex-col lg:flex-row gap-2.5 overflow-hidden">
                   <div className="flex-[3] h-full min-h-[260px] relative bg-[#05070A] border border-[#252F42] rounded-2xl overflow-hidden flex flex-col">
@@ -1657,6 +1925,7 @@ function MeetRoomContent() {
                       <LiveKitVideoView
                         track={screenShareTrack}
                         contain={true}
+                        reattachTick={mediaRefreshTick}
                       />
                     </div>
                   </div>
@@ -1673,7 +1942,6 @@ function MeetRoomContent() {
                   )}
                 </div>
               ) : layoutMode === 'horizontal_split' ? (
-                /* CASE 2: SIDE-BY-SIDE SPLIT */
                 <div className="w-full h-full grid grid-cols-1 md:grid-cols-2 gap-2.5">
                   <div className="w-full h-full min-h-0 relative">
                     {renderParticipantTile('remote', false)}
@@ -1683,7 +1951,6 @@ function MeetRoomContent() {
                   </div>
                 </div>
               ) : layoutMode === 'vertical_split' ? (
-                /* CASE 3: VERTICAL SPLIT */
                 <div className="w-full h-full grid grid-rows-2 gap-2.5">
                   <div className="w-full h-full min-h-0 relative">
                     {renderParticipantTile('remote', false)}
@@ -1693,7 +1960,6 @@ function MeetRoomContent() {
                   </div>
                 </div>
               ) : (
-                /* CASE 4: FLOATING PICTURE-IN-PICTURE */
                 <div className="w-full h-full relative">
                   {renderParticipantTile(mainTarget, false)}
                   <button
@@ -1755,7 +2021,7 @@ function MeetRoomContent() {
               </AnimatePresence>
             </div>
 
-            {/* REAL-TIME CHAT DRAWER (INSET PILL COMPOSER + SAFE SPACING) */}
+            {/* REAL-TIME CHAT DRAWER */}
             <AnimatePresence>
               {chatOpen && (
                 <motion.aside
@@ -1782,7 +2048,6 @@ function MeetRoomContent() {
                     </button>
                   </div>
 
-                  {/* Quick Reply Chips */}
                   <div className="px-3.5 py-2.5 border-b border-[#252F42]/70 flex gap-1.5 overflow-x-auto hide-scrollbar shrink-0">
                     {QUICK_CHAT_CHIPS.map((chip) => (
                       <button
@@ -1795,7 +2060,6 @@ function MeetRoomContent() {
                     ))}
                   </div>
 
-                  {/* Messages List */}
                   <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
                     {messages.length === 0 ? (
                       <div className="h-full flex flex-col items-center justify-center text-center text-[#94A3B8] text-xs px-4">
@@ -1834,7 +2098,6 @@ function MeetRoomContent() {
                     <div ref={chatEndRef} />
                   </div>
 
-                  {/* Inset Floating Pill Input Bar */}
                   <div className="px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#252F42] bg-[#0B0E14]">
                     <form
                       onSubmit={(e) => {
@@ -1914,7 +2177,7 @@ function MeetRoomContent() {
           </div>
         )}
 
-        {/* STATE G: CALL ENDED */}
+        {/* STATE G: MANUALLY LEFT WHILE SESSION WINDOW IS STILL ACTIVE */}
         {status === 'ended' && (
           <div className="m-auto max-w-md w-full bg-[#141923] border border-[#252F42] rounded-3xl p-6 text-center space-y-4 shadow-2xl">
             <div className="flex justify-center">
@@ -1936,6 +2199,36 @@ function MeetRoomContent() {
             >
               Rejoin Video Studio
             </button>
+          </div>
+        )}
+
+        {/* STATE G2: SESSION CONCLUDED (+10M GRACE ENDED — MATCHES MOBILE APP) */}
+        {status === 'completed' && (
+          <div className="m-auto max-w-md w-full bg-[#141923] border border-[#10B981]/35 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+            <div className="flex justify-center">
+              <YbcBridgeWaveLogo width={68} cutoutColor="#141923" />
+            </div>
+            <div className="w-16 h-16 rounded-full bg-[#10B981]/15 border border-[#10B981]/40 flex items-center justify-center mx-auto">
+              <FiCheckCircle className="w-9 h-9 text-[#10B981]" />
+            </div>
+            <h2 className="text-lg font-extrabold text-[#F8FAFC]">
+              Session Concluded
+            </h2>
+            <p className="text-xs text-[#94A3B8] leading-relaxed">
+              Your {durationMins}-minute 1:1 session
+              {sessionData?.topic ? ` on "${sessionData.topic}"` : ''} and its
+              10-minute grace window have ended. Your talk time (
+              {formatMMSS(togetherSeconds)}) is saved—open the YBC mobile app to
+              {myRole === 'student'
+                ? ' rate & review your mentor.'
+                : ' check your Bookings & Wallet.'}
+            </p>
+            <a
+              href="https://ybconnect.in"
+              className="block w-full py-3 rounded-2xl bg-[#FBC11A] hover:bg-[#fcd04c] text-[#0B0E14] font-black text-xs transition"
+            >
+              Back to YBC Home
+            </a>
           </div>
         )}
 
@@ -2285,6 +2578,8 @@ function MeetRoomContent() {
                         'videoinput',
                         id
                       );
+                      if (roomRef.current)
+                        syncRoomTracks(roomRef.current, true);
                     }}
                     className="w-full bg-[#141923] border border-[#252F42] rounded-xl px-3 py-2.5 text-white focus:outline-none focus:border-[#FBC11A]"
                   >
