@@ -13,7 +13,7 @@ import {
   FaArrowRight,
 } from "react-icons/fa6";
 
-const EFFECTIVE_DATE = "December 14, 2026";
+const EFFECTIVE_DATE = "December 17, 2026";
 const SUPPORT_EMAIL = "yashwanthbondapalli@ybconnect.in";
 
 const EASE_SMOOTH: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -35,6 +35,7 @@ interface PolicySection {
   summary: string;
   paragraphs?: string[];
   bullets?: { lead: string; text: string }[];
+  externalLink?: { prefix: string; label: string; href: string; suffix: string };
 }
 
 const HIGHLIGHTS = [
@@ -218,8 +219,40 @@ const POLICY_SECTIONS: PolicySection[] = [
     summary: "YBC is built for learners and professionals aged 18+ (or with guardian consent).",
     paragraphs: [
       "YBC is intended for users aged 18 years and older. Users under 18 may use YBC only with permission from a parent or legal guardian. If we learn that details from a child were collected without consent, we will promptly remove them.",
-      "We may update this Privacy Policy as YBC grows. Any important updates will be reflected by the Effective Date at the top of this page.",
+     "We may update this Privacy Policy as YBC grows. Any important updates will be reflected by the Effective Date at the top of this page.",
     ],
+  },
+  {
+    id: "google-calendar",
+    num: "11",
+    shortLabel: "Google Calendar",
+    title: "Google Calendar Integration & Limited Use",
+    summary:
+      "Optional two-way calendar sync for mentors. We only check busy times and manage YBC call events—never reading private titles or selling data.",
+    paragraphs: [
+      "YBC (YB Connect) offers optional two-way Google Calendar integration for mentors to prevent double-bookings and automatically schedule confirmed 1:1 mentorship calls.",
+    ],
+    bullets: [
+      {
+        lead: "Data Accessed:",
+        text: "When you connect Google Calendar, YBC accesses only (1) your Google email address (userinfo.email) to show which account is linked, (2) your free/busy time intervals (calendar.freebusy) without reading private event titles or descriptions, and (3) calendar events created by YBC (calendar.events.owned) to add, reschedule, or delete confirmed YBC calls.",
+      },
+      {
+        lead: "How Data Is Used:",
+        text: "Free/busy intervals are checked in real time solely to hide conflicting booking slots on your YBC profile. Events are created, updated, or deleted strictly when a mentorship session is booked, rescheduled, or cancelled on YBC.",
+      },
+      {
+        lead: "Storage & Revocation:",
+        text: "OAuth tokens are stored encrypted on our servers solely to maintain your calendar sync. We never sell, share, or use Google user data for advertising or AI/ML training. You can disconnect anytime inside the YBC app (Edit Profile → Free Time for Calls → Disconnect Calendar), which immediately revokes and deletes your stored tokens.",
+      },
+    ],
+    externalLink: {
+      prefix:
+        "YBC’s use and transfer of information received from Google APIs to any other app adheres to the ",
+      label: "Google API Services User Data Policy",
+      href: "https://developers.google.com/terms/api-services-user-data-policy",
+      suffix: ", including the Limited Use requirements.",
+    },
   },
 ];
 
@@ -379,7 +412,7 @@ export default function PrivacyPolicy() {
                         <p key={i}>{para}</p>
                       ))}
 
-                      {sec.bullets && (
+                     {sec.bullets && (
                         <ul className="space-y-2.5">
                           {sec.bullets.map((b, i) => (
                             <li key={i} className="flex items-start gap-2.5">
@@ -393,6 +426,21 @@ export default function PrivacyPolicy() {
                             </li>
                           ))}
                         </ul>
+                      )}
+
+                      {sec.externalLink && (
+                        <p className="pt-1">
+                          {sec.externalLink.prefix}
+                          <a
+                            href={sec.externalLink.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[#0A66C2] underline font-bold hover:text-slate-950"
+                          >
+                            {sec.externalLink.label}
+                          </a>
+                          {sec.externalLink.suffix}
+                        </p>
                       )}
                     </div>
                   )}

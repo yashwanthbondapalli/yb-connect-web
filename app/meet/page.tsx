@@ -13,7 +13,6 @@ import {
   Room,
   RoomEvent,
   Track,
-  VideoPresets,
   DisconnectReason,
   ConnectionState,
 } from 'livekit-client';
@@ -63,6 +62,17 @@ const CANDIDATE_API_BASES = Array.from(
 );
 
 const SESSION_GRACE_MS = 10 * 60 * 1000; // Strictly +10 mins past scheduled end (matches Mobile App)
+
+// Bandwidth-Optimized LiveKit Caps (Matches Mobile 650 kbps Cap)
+const CAMERA_MAX_BITRATE_BPS = 650_000;
+const CAMERA_MAX_FRAMERATE = 24;
+const CAMERA_CAPTURE_RESOLUTION = {
+  width: 960,
+  height: 540,
+  frameRate: CAMERA_MAX_FRAMERATE,
+};
+const SCREEN_SHARE_MAX_BITRATE_BPS = 1_200_000;
+const SCREEN_SHARE_MAX_FRAMERATE = 15;
 
 let cachedWorkingBaseUrl: string | null = null;
 
@@ -1087,16 +1097,25 @@ function MeetRoomContent() {
         } catch (e) {}
       }
 
-      // 1:1 Reliability Config: disables adaptiveStream/dynacast pausing & keeps local tracks alive on mute
+      // 1:1 Reliability + Bandwidth-Capped Config (650 kbps camera cap, 1.2 Mbps screen share, DTX audio)
       const room = new Room({
         adaptiveStream: false,
         dynacast: false,
         stopLocalTrackOnUnpublish: false,
         videoCaptureDefaults: {
-          resolution: VideoPresets.h720.resolution,
+          resolution: CAMERA_CAPTURE_RESOLUTION,
         },
         publishDefaults: {
           simulcast: false,
+          dtx: true,
+          videoEncoding: {
+            maxBitrate: CAMERA_MAX_BITRATE_BPS,
+            maxFramerate: CAMERA_MAX_FRAMERATE,
+          },
+          screenShareEncoding: {
+            maxBitrate: SCREEN_SHARE_MAX_BITRATE_BPS,
+            maxFramerate: SCREEN_SHARE_MAX_FRAMERATE,
+          },
         },
       });
       roomRef.current = room;
@@ -1453,7 +1472,10 @@ function MeetRoomContent() {
           Track.Source.Camera
         );
         if (camPub?.videoTrack) {
-          await camPub.videoTrack.restartTrack({ facingMode: nextMode });
+          await camPub.videoTrack.restartTrack({
+            facingMode: nextMode,
+            resolution: CAMERA_CAPTURE_RESOLUTION,
+          });
           setFacingMode(nextMode);
         }
       }
