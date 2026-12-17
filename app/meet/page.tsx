@@ -398,6 +398,7 @@ function MeetRoomContent() {
   const [isMicEnabled, setIsMicEnabled] = useState<boolean>(true);
   const [isCamEnabled, setIsCamEnabled] = useState<boolean>(true);
   const [isScreenSharing, setIsScreenSharing] = useState<boolean>(false);
+  const [remoteScreenSharing, setRemoteScreenSharing] = useState<boolean>(false);
   const [isTogglingScreenShare, setIsTogglingScreenShare] =
     useState<boolean>(false);
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
@@ -462,13 +463,15 @@ function MeetRoomContent() {
   const [togetherSeconds, setTogetherSeconds] = useState<number>(0);
   const [expertWaitSeconds, setExpertWaitSeconds] = useState<number>(0);
 
-  // Refs to prevent stale closures & duplicate disconnect/leave calls
+  // Refs to prevent stale closures & coordinate single-presenter screen share
   const roomRef = useRef<Room | null>(null);
   const remoteAudioContainerRef = useRef<HTMLDivElement | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const chatOpenRef = useRef<boolean>(false);
   const isScreenSharingRef = useRef<boolean>(false);
+  const remoteScreenSharingRef = useRef<boolean>(false);
   const isRequestingScreenShareRef = useRef<boolean>(false);
+  const didForceTakeoverRef = useRef<boolean>(false);
   const remoteConnectedRef = useRef<boolean>(false);
   const sessionDataRef = useRef<SessionMetadata | null>(null);
   const myRoleRef = useRef<'expert' | 'student'>('student');
@@ -479,6 +482,7 @@ function MeetRoomContent() {
   const reactionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   isScreenSharingRef.current = isScreenSharing;
+  remoteScreenSharingRef.current = remoteScreenSharing;
   remoteConnectedRef.current = remoteConnected;
   sessionDataRef.current = sessionData;
   myRoleRef.current = myRole;
@@ -611,6 +615,7 @@ function MeetRoomContent() {
       setInfoOpen(false);
       setDeviceModalOpen(false);
       setIsTabHiddenCurtain(false);
+      didForceTakeoverRef.current = false;
 
       const room = roomRef.current;
       roomRef.current = null;
@@ -648,6 +653,7 @@ function MeetRoomContent() {
       setScreenShareTrack(null);
       setScreenShareOwner(null);
       setIsScreenSharing(false);
+      setRemoteScreenSharing(false);
       setRemoteConnected(false);
 
       if (targetStatus !== 'duplicate_kicked') {
@@ -686,7 +692,6 @@ function MeetRoomContent() {
 
     const handleVisibilityChange = () => {
       if (!document.hidden) {
-        // Tab came back to foreground: check if +10m cutoff elapsed while throttled
         const cutoffMs = getHardCutoffMs(sessionDataRef.current);
         if (cutoffMs && Date.now() >= cutoffMs) {
           disconnectAndEndSession('completed');
@@ -791,7 +796,6 @@ function MeetRoomContent() {
         setRemainingSeconds(Math.floor((endMs - Date.now()) / 1000));
       }
 
-      // Immediately block joining if the +10m grace window has already expired
       if (cutoffMs && Date.now() >= cutoffMs) {
         setStatus('completed');
         return;
@@ -851,6 +855,11 @@ function MeetRoomContent() {
       const localScreenPub = room.localParticipant.getTrackPublication(
         Track.Source.ScreenShare
       );
+      const hasLocalScreen = Boolean(
+        localScreenPub?.track &&
+          !localScreenPub.isMuted &&
+          room.localParticipant.isScreenShareEnabled
+      );
 
       const remotes = Array.from(room.remoteParticipants.values());
       if (remotes.length > 0) {
@@ -909,7 +918,7 @@ function MeetRoomContent() {
           hasActiveRemoteVid ? (remoteCamPub.track as Track) : null
         );
 
-        // 3. Remote / local screen share track
+        // 3. Remote & local screen share tracks (deterministic precedence on collision)
         const remoteScreenPub: any =
           remoteP.getTrackPublication(Track.Source.ScreenShare) ||
           allRemotePubs.find(
@@ -937,11 +946,24 @@ function MeetRoomContent() {
           }
         }
 
-        if (remoteScreenPub?.track && !remoteScreenPub.isMuted) {
+        const hasRemoteScreen = Boolean(
+          remoteScreenPub?.track && !remoteScreenPub.isMuted
+        );
+        setRemoteScreenSharing(hasRemoteScreen);
+
+        if (hasLocalScreen && hasRemoteScreen) {
+          if (didForceTakeoverRef.current || myRoleRef.current === 'expert') {
+            setScreenShareTrack(localScreenPub!.track as Track);
+            setScreenShareOwner('local');
+          } else {
+            setScreenShareTrack(remoteScreenPub.track as Track);
+            setScreenShareOwner('remote');
+          }
+        } else if (hasRemoteScreen) {
           setScreenShareTrack(remoteScreenPub.track as Track);
           setScreenShareOwner('remote');
-        } else if (localScreenPub?.track && !localScreenPub.isMuted) {
-          setScreenShareTrack(localScreenPub.track as Track);
+        } else if (hasLocalScreen) {
+          setScreenShareTrack(localScreenPub!.track as Track);
           setScreenShareOwner('local');
         } else {
           setScreenShareTrack(null);
@@ -952,10 +974,11 @@ function MeetRoomContent() {
         setRemoteCamTrack(null);
         setRemoteCamMuted(true);
         setRemoteMicMuted(false);
+        setRemoteScreenSharing(false);
         setRemoteHandRaised(false);
 
-        if (localScreenPub?.track && !localScreenPub.isMuted) {
-          setScreenShareTrack(localScreenPub.track as Track);
+        if (hasLocalScreen) {
+          setScreenShareTrack(localScreenPub!.track as Track);
           setScreenShareOwner('local');
         } else {
           setScreenShareTrack(null);
@@ -969,6 +992,46 @@ function MeetRoomContent() {
     },
     [ensureRemoteAudioPlaying]
   );
+
+  // Exact-millisecond simultaneous screen-share collision tie-breaker (Mentor keeps, Learner yields)
+  useEffect(() => {
+    const bothSharing =
+      status === 'in_call' && isScreenSharing && remoteScreenSharing;
+    if (!bothSharing) {
+      didForceTakeoverRef.current = false;
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      const room = roomRef.current;
+      if (
+        room?.localParticipant.isScreenShareEnabled &&
+        remoteScreenSharingRef.current &&
+        !didForceTakeoverRef.current &&
+        myRoleRef.current !== 'expert'
+      ) {
+        try {
+          await room.localParticipant.setScreenShareEnabled(false);
+        } catch (e) {}
+        setIsScreenSharing(false);
+        syncRoomTracks(room, true);
+        await sendDataPacket({ type: 'screen_share_state', active: false });
+        showSecurityAlertBanner(
+          `${otherPeer?.name?.split(' ')[0] || 'Mentor'} is sharing their screen.`
+        );
+      }
+    }, 900);
+
+    return () => clearTimeout(timer);
+  }, [
+    status,
+    isScreenSharing,
+    remoteScreenSharing,
+    otherPeer?.name,
+    syncRoomTracks,
+    sendDataPacket,
+    showSecurityAlertBanner,
+  ]);
 
   const loadMediaDevices = useCallback(async () => {
     try {
@@ -989,6 +1052,7 @@ function MeetRoomContent() {
     try {
       isClosingCallRef.current = false;
       hasSentLeaveRef.current = false;
+      didForceTakeoverRef.current = false;
       setStatus('connecting');
 
       const { res, json } = await postLivekitWebApi('/livekit/web-token', {
@@ -1047,7 +1111,13 @@ function MeetRoomContent() {
       });
       room.on(RoomEvent.TrackUnpublished, () => syncRoomTracks(room, true));
       room.on(RoomEvent.LocalTrackPublished, () => syncRoomTracks(room, true));
-      room.on(RoomEvent.LocalTrackUnpublished, () => syncRoomTracks(room, true));
+      room.on(RoomEvent.LocalTrackUnpublished, (publication: any) => {
+        if (publication?.source === Track.Source.ScreenShare) {
+          didForceTakeoverRef.current = false;
+          sendDataPacket({ type: 'screen_share_state', active: false });
+        }
+        syncRoomTracks(room, true);
+      });
       room.on(RoomEvent.TrackMuted, () => syncRoomTracks(room));
       room.on(RoomEvent.TrackUnmuted, () => syncRoomTracks(room, true));
       room.on(RoomEvent.TrackStreamStateChanged, () =>
@@ -1134,13 +1204,30 @@ function MeetRoomContent() {
           } else if (parsed.type === 'hand_raise') {
             setRemoteHandRaised(Boolean(parsed.raised));
           } else if (parsed.type === 'screen_share_state') {
-            // Mobile notifies right after screen share stop or cam/mic toggle -> resync video & audio
             syncRoomTracks(room, true);
             setTimeout(() => {
               if (roomRef.current === room) {
                 syncRoomTracks(room, true);
               }
             }, 350);
+          } else if (parsed.type === 'screen_share_takeover' && parsed.force) {
+            if (room.localParticipant.isScreenShareEnabled) {
+              didForceTakeoverRef.current = false;
+              room.localParticipant
+                .setScreenShareEnabled(false)
+                .then(() => {
+                  setIsScreenSharing(false);
+                  syncRoomTracks(room, true);
+                  const peerFirst =
+                    parsed.senderName ||
+                    peerName?.split(' ')[0] ||
+                    'Participant';
+                  showSecurityAlertBanner(
+                    `${peerFirst} started sharing their screen.`
+                  );
+                })
+                .catch(() => {});
+            }
           } else if (parsed.type === 'security_alert') {
             const peerFirst =
               parsed.senderName || peerName?.split(' ')[0] || 'Participant';
@@ -1378,20 +1465,35 @@ function MeetRoomContent() {
     const room = roomRef.current;
     if (!room || isTogglingScreenShare) return;
     const next = !isScreenSharing;
+    const peerAlreadySharing = remoteScreenSharingRef.current;
     setIsTogglingScreenShare(true);
 
     if (next) {
+      didForceTakeoverRef.current = peerAlreadySharing;
       isRequestingScreenShareRef.current = true;
       setIsTabHiddenCurtain(false);
+    } else {
+      didForceTakeoverRef.current = false;
     }
 
     try {
       await room.localParticipant.setScreenShareEnabled(next, { audio: true });
       const activeNow = room.localParticipant.isScreenShareEnabled;
+      if (!activeNow) {
+        didForceTakeoverRef.current = false;
+      }
       setIsScreenSharing(activeNow);
       syncRoomTracks(room, true);
       await sendDataPacket({ type: 'screen_share_state', active: activeNow });
+      if (activeNow && peerAlreadySharing) {
+        await sendDataPacket({
+          type: 'screen_share_takeover',
+          force: true,
+          senderName: (myInfo?.name || myName).split(' ')[0],
+        });
+      }
     } catch (e) {
+      didForceTakeoverRef.current = false;
       setIsScreenSharing(false);
       syncRoomTracks(room, true);
     } finally {
@@ -1982,7 +2084,7 @@ function MeetRoomContent() {
                 </span>
               </div>
 
-              {/* REAL-TIME PRIVACY / SCREENSHOT ALERT TOAST */}
+              {/* REAL-TIME PRIVACY / SCREEN-SHARE NOTICE TOAST */}
               <AnimatePresence>
                 {securityBanner && (
                   <motion.div
