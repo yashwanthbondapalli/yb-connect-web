@@ -31,7 +31,6 @@ import {
   FiLock,
   FiCheckCircle,
   FiMessageSquare,
-  FiInfo,
   FiMaximize2,
   FiMinimize2,
   FiGrid,
@@ -42,6 +41,7 @@ import {
   FiRefreshCcw,
   FiSettings,
   FiVolume2,
+  FiSmile,
 } from 'react-icons/fi';
 
 const RAW_ENV_URL = (
@@ -52,14 +52,17 @@ const ROOT_API_ORIGIN = RAW_ENV_URL.replace(/\/api(\/v1)?$/, '');
 
 const CANDIDATE_API_BASES = Array.from(
   new Set([
-    `${ROOT_API_ORIGIN}/api`,
     `${ROOT_API_ORIGIN}/api/v1`,
+    `${ROOT_API_ORIGIN}/api`,
     RAW_ENV_URL,
-    'https://api.ybconnect.in/api',
     'https://api.ybconnect.in/api/v1',
+    'https://api.ybconnect.in/api',
     'https://api.ybconnect.in',
   ])
 );
+
+const PLAY_STORE_URL =
+  'https://play.google.com/store/apps/details?id=com.ybconnect.app';
 
 const SESSION_GRACE_MS = 10 * 60 * 1000; // Strictly +10 mins past scheduled end (matches Mobile App)
 
@@ -217,7 +220,7 @@ function getHardCutoffMs(session: SessionMetadata | null): number | null {
 // ============================================================================
 function YbcBridgeWaveLogo({
   width = 48,
-  cutoutColor = '#0B0E14',
+  cutoutColor = '#111215',
 }: {
   width?: number;
   cutoutColor?: string;
@@ -382,14 +385,14 @@ function LiveKitVideoView({
       muted
       onContextMenu={(e) => e.preventDefault()}
       className={`absolute inset-0 w-full h-full ${
-        contain ? 'object-contain bg-[#05070A]' : 'object-cover'
+        contain ? 'object-contain bg-[#090A0C]' : 'object-cover'
       } ${mirror ? '-scale-x-100' : ''}`}
     />
   );
 }
 
 // ============================================================================
-// MAIN MEET STUDIO COMPONENT
+// MAIN ZOOM-STYLE MEET STUDIO COMPONENT
 // ============================================================================
 function MeetRoomContent() {
   const searchParams = useSearchParams();
@@ -446,6 +449,7 @@ function MeetRoomContent() {
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [chatOpen, setChatOpen] = useState<boolean>(false);
   const [infoOpen, setInfoOpen] = useState<boolean>(false);
+  const [reactionsOpen, setReactionsOpen] = useState<boolean>(false);
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState<boolean>(false);
 
   // Security & Moving Watermark State
@@ -623,6 +627,7 @@ function MeetRoomContent() {
       setLeaveConfirmOpen(false);
       setChatOpen(false);
       setInfoOpen(false);
+      setReactionsOpen(false);
       setDeviceModalOpen(false);
       setIsTabHiddenCurtain(false);
       didForceTakeoverRef.current = false;
@@ -765,7 +770,7 @@ function MeetRoomContent() {
     if (!requestId || !ticket) {
       setStatus('error');
       setErrorMessage(
-        'Missing session ID or security ticket. Please tap "Copy Laptop Link" inside the YBC mobile app.'
+        'Missing session ID or security ticket. Please open the link from your booking confirmation or YBC app.'
       );
       return;
     }
@@ -876,7 +881,6 @@ function MeetRoomContent() {
         const remoteP = remotes[0];
         setRemoteConnected(true);
 
-        // 1. Force-subscribe & verify playback for every remote audio track
         const remoteAudioPubs = Array.from(
           remoteP.audioTrackPublications.values()
         );
@@ -898,7 +902,6 @@ function MeetRoomContent() {
           !(remoteP.isMicrophoneEnabled || anyRemoteMicActive)
         );
 
-        // 2. Remote camera track
         const allRemoteVideoPubs = Array.from(
           remoteP.videoTrackPublications.values()
         );
@@ -928,7 +931,6 @@ function MeetRoomContent() {
           hasActiveRemoteVid ? (remoteCamPub.track as Track) : null
         );
 
-        // 3. Remote & local screen share tracks (deterministic precedence on collision)
         const remoteScreenPub: any =
           remoteP.getTrackPublication(Track.Source.ScreenShare) ||
           allRemotePubs.find(
@@ -1097,7 +1099,6 @@ function MeetRoomContent() {
         } catch (e) {}
       }
 
-      // 1:1 Reliability + Bandwidth-Capped Config (650 kbps camera cap, 1.2 Mbps screen share, DTX audio)
       const room = new Room({
         adaptiveStream: false,
         dynacast: false,
@@ -1340,7 +1341,6 @@ function MeetRoomContent() {
         const diffSec = Math.floor((endMs - Date.now()) / 1000);
         setRemainingSeconds(diffSec);
 
-        // Strictly end session when +10m grace expires (matches Mobile App diffSec <= -600)
         if (diffSec <= -600 || (cutoffMs && Date.now() >= cutoffMs)) {
           clearInterval(clockInterval);
           clearInterval(heartbeatInterval);
@@ -1398,6 +1398,7 @@ function MeetRoomContent() {
   };
 
   const handleSendReaction = async (emoji: string) => {
+    setReactionsOpen(false);
     setFloatingReaction({ emoji, sender: 'You' });
     if (reactionTimerRef.current) clearTimeout(reactionTimerRef.current);
     reactionTimerRef.current = setTimeout(
@@ -1414,6 +1415,7 @@ function MeetRoomContent() {
   const handleToggleHandRaise = async () => {
     const nextState = !handRaised;
     setHandRaised(nextState);
+    setReactionsOpen(false);
     await sendDataPacket({
       type: 'hand_raise',
       raised: nextState,
@@ -1559,12 +1561,19 @@ function MeetRoomContent() {
 
   const watermarkPositionClass =
     watermarkPosIndex === 0
-      ? 'top-4 left-4'
+      ? 'top-14 left-4'
       : watermarkPosIndex === 1
-      ? 'top-4 right-4'
+      ? 'top-14 right-4'
       : watermarkPosIndex === 2
-      ? 'bottom-14 left-4'
-      : 'top-[44%] left-1/2 -translate-x-1/2';
+      ? 'bottom-12 left-4'
+      : 'top-[46%] left-1/2 -translate-x-1/2';
+
+  const layoutLabel =
+    layoutMode === 'horizontal_split'
+      ? 'Gallery'
+      : layoutMode === 'pip'
+      ? 'Speaker'
+      : 'Split';
 
   const renderAvatarCircle = (
     profile: ParticipantProfile | undefined,
@@ -1579,17 +1588,17 @@ function MeetRoomContent() {
       !imgFailed;
 
     return (
-      <div className="p-[3px] rounded-full border border-[#FBC11A]/40 inline-flex items-center justify-center mb-2.5">
+      <div className="p-[2px] rounded-full border border-white/15 inline-flex items-center justify-center mb-3">
         {hasRealImg ? (
           <img
             src={profile!.profileImage}
             alt={profile?.name || 'Participant'}
             onError={onImgError}
-            className={`${sizeClass} rounded-full object-cover bg-[#1B2230]`}
+            className={`${sizeClass} rounded-full object-cover bg-[#252830]`}
           />
         ) : (
           <div
-            className={`${sizeClass} rounded-full bg-gradient-to-br from-[#F15628] via-[#FBC11A] to-[#FBAE28] text-[#0B0E14] font-black flex items-center justify-center shadow-lg`}
+            className={`${sizeClass} rounded-full bg-[#262933] text-white font-semibold flex items-center justify-center tracking-wide border border-white/10`}
           >
             {initials}
           </div>
@@ -1632,14 +1641,14 @@ function MeetRoomContent() {
     return (
       <div
         onContextMenu={(e) => e.preventDefault()}
-        className={`relative w-full h-full bg-[#141923] overflow-hidden flex items-center justify-center select-none transition-all rounded-2xl ${
-          isOverlayPip ? 'shadow-2xl' : ''
+        className={`relative w-full h-full bg-[#1B1D22] overflow-hidden flex items-center justify-center select-none transition-all rounded-xl ${
+          isOverlayPip ? 'shadow-[0_12px_40px_rgba(0,0,0,0.65)]' : ''
         } ${
           isSpeaking
-            ? 'ring-2 ring-[#FBC11A] border border-[#FBC11A]'
+            ? 'ring-2 ring-[#22C55E] border border-[#22C55E]'
             : isOverlayPip
-            ? 'border border-[#FBC11A]/55'
-            : 'border border-[#252F42]'
+            ? 'border border-white/20'
+            : 'border border-white/[0.07]'
         }`}
       >
         {hasVideo && track ? (
@@ -1663,18 +1672,18 @@ function MeetRoomContent() {
             )}
             {!isOverlayPip && (
               <>
-                <p className="text-[#F8FAFC] font-bold text-sm md:text-base">
+                <p className="text-[#F1F5F9] font-semibold text-sm md:text-base">
                   {personName}
                 </p>
-                <span className="mt-1.5 inline-flex items-center gap-1.5 bg-[#1B2230] border border-[#252F42] text-[#94A3B8] text-[11px] font-semibold px-3 py-1 rounded-full">
-                  <FiVideoOff className="w-3 h-3" /> Camera is off
+                <span className="mt-1.5 inline-flex items-center gap-1.5 bg-white/[0.06] border border-white/[0.08] text-[#9CA3AF] text-[11px] font-medium px-2.5 py-0.5 rounded-full">
+                  <FiVideoOff className="w-3 h-3" /> Video off
                 </span>
               </>
             )}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center p-5 text-center max-w-sm w-full z-10">
-            <div className="relative mb-3">
+          <div className="flex flex-col items-center justify-center p-6 text-center max-w-sm w-full z-10">
+            <div className="relative mb-1">
               {renderAvatarCircle(
                 otherPeer,
                 initials,
@@ -1682,31 +1691,31 @@ function MeetRoomContent() {
                 () => setRemoteImgFailed(true),
                 'w-20 h-20 md:w-24 md:h-24 text-2xl'
               )}
-              <span className="absolute bottom-3 right-1 w-3.5 h-3.5 rounded-full bg-[#FBC11A] border-2 border-[#141923]" />
+              <span className="absolute bottom-3.5 right-1 w-3 h-3 rounded-full bg-[#FBC11A] border-2 border-[#1B1D22]" />
             </div>
-            <h3 className="text-[#F8FAFC] text-base md:text-lg font-extrabold">
+            <h3 className="text-white text-base font-semibold">
               {otherPeer?.name}
             </h3>
-            <p className="text-[#94A3B8] text-xs mb-4">
+            <p className="text-[#9CA3AF] text-xs mb-4">
               {otherPeer?.designation || personRole}
             </p>
 
             {!isOverlayPip && (
-              <div className="bg-[#0B0E14] border border-[#252F42] rounded-2xl p-4 w-full space-y-2.5">
+              <div className="bg-[#121317] border border-white/[0.08] rounded-xl p-4 w-full space-y-2">
                 <div className="pt-0.5">
                   <BouncingDotsLoader size={6} />
                 </div>
-                <p className="text-[#F8FAFC] text-xs font-bold">
+                <p className="text-[#F1F5F9] text-xs font-semibold">
                   Waiting for {otherPeer?.name?.split(' ')[0] || 'partner'} to
                   join...
                 </p>
-                <p className="text-[#94A3B8] text-[11px] leading-relaxed">
+                <p className="text-[#9CA3AF] text-[11px] leading-relaxed">
                   {myRole === 'expert'
                     ? `Solo Wait Timer: ${formatMMSS(
                         expertWaitSeconds
                       )} / ${formatMMSS(
                         requiredWaitSec
-                      )} required (50% rule) for learner no-show payout protection.`
+                      )} required (50% rule) for no-show payout protection.`
                     : 'Your attendance timer is active and synced live with YBC.'}
                 </p>
               </div>
@@ -1714,24 +1723,28 @@ function MeetRoomContent() {
           </div>
         )}
 
-        {/* Participant Name & Speaking Indicator Pill */}
-        <div className="absolute bottom-2.5 left-2.5 bg-[#0B0E14]/85 backdrop-blur-md px-2.5 py-1 rounded-lg flex items-center gap-1.5 max-w-[85%] border border-white/10 z-10">
-          {isSpeaking && (
-            <span className="w-2 h-2 rounded-full bg-[#FBC11A] animate-ping" />
-          )}
-          <span className="text-white text-[11px] font-bold truncate">
+        {/* Zoom-Style Lower-Left Nameplate */}
+        <div className="absolute bottom-2.5 left-2.5 bg-black/70 backdrop-blur-md px-2.5 py-1 rounded-md flex items-center gap-1.5 max-w-[82%] z-10">
+          {!micEnabled ? (
+            <FiMicOff className="w-3.5 h-3.5 text-[#EF4444] shrink-0" />
+          ) : isSpeaking ? (
+            <span className="w-2 h-2 rounded-full bg-[#22C55E] shrink-0" />
+          ) : null}
+          <span className="text-white text-[11px] font-medium truncate">
             {personName}
           </span>
-          {!micEnabled && (
-            <span className="w-4 h-4 rounded-full bg-[#EF4444] flex items-center justify-center shrink-0">
-              <FiMicOff className="w-2.5 h-2.5 text-white" />
-            </span>
-          )}
           {isRaised && <span className="text-xs ml-0.5">✋</span>}
         </div>
 
+        {/* Raised Hand Corner Pill (Zoom style) */}
+        {isRaised && !isOverlayPip && (
+          <div className="absolute top-3 left-3 bg-[#FBC11A] text-[#111215] px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 shadow-lg z-10">
+            <span>✋</span> Hand Raised
+          </div>
+        )}
+
         {isOverlayPip && (
-          <div className="absolute top-2 right-2 bg-[#0B0E14]/80 p-1.5 rounded-full text-[#F8FAFC] border border-white/15 z-10">
+          <div className="absolute top-2 right-2 bg-black/70 p-1.5 rounded-md text-white/90 border border-white/10 z-10">
             <FiRefreshCcw className="w-3 h-3" />
           </div>
         )}
@@ -1743,214 +1756,83 @@ function MeetRoomContent() {
   const pipTarget: 'local' | 'remote' = isMainSwapped ? 'remote' : 'local';
 
   return (
-    <div className="fixed inset-0 z-[100] h-[100dvh] w-screen overflow-hidden bg-[#0B0E14] text-[#F8FAFC] flex flex-col font-sans select-none">
+    <div className="fixed inset-0 z-[100] h-[100dvh] w-screen overflow-hidden bg-[#111215] text-[#F1F5F9] flex flex-col font-sans select-none">
       <div ref={remoteAudioContainerRef} className="hidden" />
 
       {/* ====================================================================
-          1. PRO STUDIO TOP BAR WITH ANIMATED YBC BRIDGE LOGO
+          MAIN FULL-BLEED WORKSPACE (NO TOP HEADER BAR — ZOOM DESKTOP FEEL)
       ==================================================================== */}
-      <header className="h-14 px-3 md:px-5 bg-[#0B0E14]/95 backdrop-blur-md border-b border-white/[0.07] flex items-center justify-between shrink-0 z-20">
-        <button
-          onClick={() => status === 'in_call' && setInfoOpen(true)}
-          className="flex items-center gap-2.5 text-left min-w-0 max-w-[58%] md:max-w-[60%] hover:bg-[#141923] px-2 py-1 rounded-xl transition cursor-pointer"
-        >
-          <div className="bg-[#141923] border border-[#252F42] px-2.5 py-1.5 rounded-xl flex items-center gap-2 shrink-0">
-            <YbcBridgeWaveLogo width={36} cutoutColor="#141923" />
-            <span className="hidden sm:inline-block text-[10px] font-black tracking-wider text-[#FBC11A] border-l border-[#252F42] pl-2">
-              YBC
+      <main className="flex-1 flex overflow-hidden relative min-h-0">
+        {/* PRE-CALL / POST-CALL SUBTLE CORNER BRAND MARK (NO HEAVY HEADER) */}
+        {status !== 'in_call' && (
+          <div className="absolute top-4 left-5 z-20 flex items-center gap-2.5 opacity-90">
+            <YbcBridgeWaveLogo width={34} cutoutColor="#111215" />
+            <span className="text-xs font-bold tracking-wide text-white/80">
+              YBC Video Studio
             </span>
           </div>
+        )}
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs md:text-sm font-bold text-[#F8FAFC] truncate">
-                {sessionData?.topic || 'YBC 1:1 Video Studio'}
-              </span>
-              {status === 'in_call' && (
-                <FiShield
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    isScreenSharing ? 'text-[#FBC11A]' : 'text-[#10B981]'
-                  }`}
-                />
-              )}
-              {status === 'in_call' && (
-                <FiInfo className="w-3.5 h-3.5 text-[#94A3B8] shrink-0 hidden sm:inline" />
-              )}
-            </div>
-            <p className="text-[10px] md:text-[11px] text-[#94A3B8] font-semibold truncate">
-              {isScreenSharing
-                ? 'Presenting • Switch tabs/windows freely'
-                : `${durationMins}m • Talked ${formatMMSS(
-                    togetherSeconds
-                  )}/${formatMMSS(requiredTalkSec)} (50% Rule)`}
-            </p>
-          </div>
-        </button>
-
-        <div className="flex items-center gap-1.5 md:gap-2">
-          {status === 'in_call' && (
-            <>
-              {audioBlocked && (
-                <button
-                  onClick={() => {
-                    roomRef.current?.startAudio();
-                    if (roomRef.current) syncRoomTracks(roomRef.current);
-                    setAudioBlocked(false);
-                  }}
-                  className="bg-[#FBC11A] text-[#0B0E14] text-xs font-extrabold px-3 py-1.5 rounded-full flex items-center gap-1.5 animate-pulse cursor-pointer"
-                >
-                  <FiVolume2 className="w-3.5 h-3.5" /> Unmute Audio
-                </button>
-              )}
-
-              <button
-                onClick={() => setInfoOpen(true)}
-                className={`px-3 py-1.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 tabular-nums cursor-pointer border transition ${
-                  isOvertime
-                    ? 'bg-[#EF4444] text-white border-[#EF4444]'
-                    : isLowTime
-                    ? 'bg-[#FBC11A] text-[#0B0E14] border-[#FBC11A]'
-                    : 'bg-[#141923] text-[#F8FAFC] border-[#252F42] hover:border-[#334155]'
-                }`}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    isOvertime
-                      ? 'bg-white'
-                      : isLowTime
-                      ? 'bg-[#0B0E14]'
-                      : remoteConnected
-                      ? 'bg-[#10B981] animate-pulse'
-                      : 'bg-[#FBC11A]'
-                  }`}
-                />
-                {isOvertime
-                  ? `+${formatMMSS(Math.abs(remainingSeconds))}`
-                  : formatMMSS(remainingSeconds)}
-              </button>
-
-              <button
-                onClick={cycleLayoutMode}
-                title="Switch Layout (Side-by-Side / PiP / Split)"
-                aria-label="Switch Layout"
-                className="w-9 h-9 rounded-full bg-[#141923] hover:bg-[#1B2230] border border-[#252F42] flex items-center justify-center text-[#F8FAFC] transition cursor-pointer"
-              >
-                {layoutMode === 'horizontal_split' ? (
-                  <FiColumns className="w-4 h-4" />
-                ) : layoutMode === 'vertical_split' ? (
-                  <FiGrid className="w-4 h-4" />
-                ) : (
-                  <FiLayers className="w-4 h-4" />
-                )}
-              </button>
-
-              <button
-                onClick={() => {
-                  loadMediaDevices();
-                  setDeviceModalOpen(true);
-                }}
-                title="Camera & Microphone Settings"
-                aria-label="Audio and Video Settings"
-                className="w-9 h-9 rounded-full bg-[#141923] hover:bg-[#1B2230] border border-[#252F42] hidden sm:flex items-center justify-center text-[#F8FAFC] transition cursor-pointer"
-              >
-                <FiSettings className="w-4 h-4" />
-              </button>
-
-              <button
-                onClick={toggleFullscreen}
-                title="Toggle Fullscreen"
-                aria-label="Toggle Fullscreen"
-                className="w-9 h-9 rounded-full bg-[#141923] hover:bg-[#1B2230] border border-[#252F42] hidden sm:flex items-center justify-center text-[#F8FAFC] transition cursor-pointer"
-              >
-                {isFullscreen ? (
-                  <FiMinimize2 className="w-4 h-4" />
-                ) : (
-                  <FiMaximize2 className="w-4 h-4" />
-                )}
-              </button>
-            </>
-          )}
-        </div>
-      </header>
-
-      {/* ACTIVE LOCAL SCREEN SHARE STATUS BAR */}
-      {status === 'in_call' && isScreenSharing && (
-        <div className="bg-[#FBC11A]/15 border-b border-[#FBC11A]/30 px-4 py-1.5 flex items-center justify-between gap-3 shrink-0 z-20">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-[#FBC11A] animate-pulse shrink-0" />
-            <p className="text-[#FDE68A] text-xs font-bold truncate">
-              You are sharing your screen • Switch tabs or windows freely to
-              present
-            </p>
-          </div>
-          <button
-            onClick={toggleScreenShare}
-            className="bg-[#EF4444] hover:bg-red-600 text-white text-[11px] font-extrabold px-3 py-1 rounded-lg shrink-0 cursor-pointer transition"
-          >
-            Stop
-          </button>
-        </div>
-      )}
-
-      {/* ====================================================================
-          2. MAIN WORKSPACE AREA
-      ==================================================================== */}
-      <main className="flex-1 flex overflow-hidden relative px-2.5 md:px-4 py-2.5 gap-3">
+        {/* STATE A: VERIFYING / CONNECTING */}
         {(status === 'verifying' || status === 'connecting') && (
           <div className="m-auto text-center flex flex-col items-center space-y-5 px-4">
-            <YbcBridgeWaveLogo width={104} cutoutColor="#0B0E14" />
+            <YbcBridgeWaveLogo width={96} cutoutColor="#111215" />
             <BouncingDotsLoader size={8} />
             <div>
-              <p className="text-[#F8FAFC] font-extrabold text-base">
+              <p className="text-white font-semibold text-base">
                 {status === 'verifying'
-                  ? 'Verifying YBC 1:1 Link...'
-                  : 'Connecting to YBC Studio...'}
+                  ? 'Verifying secure meeting link...'
+                  : 'Joining 1:1 Video Room...'}
               </p>
-              <p className="text-[#94A3B8] text-xs mt-1">
-                Preparing HD video, audio &amp; privacy shield
+              <p className="text-[#9CA3AF] text-xs mt-1">
+                Setting up encrypted HD video, audio &amp; privacy controls
               </p>
             </div>
           </div>
         )}
 
+        {/* STATE B: WAITING ROOM */}
         {status === 'waiting_window' && (
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            className="m-auto max-w-md w-full bg-[#141923] border border-[#252F42] rounded-3xl p-6 text-center space-y-5 shadow-2xl"
+            className="m-auto max-w-md w-[92%] bg-[#1A1C21] border border-white/10 rounded-2xl p-6 text-center space-y-5 shadow-2xl"
           >
-            <div className="flex justify-center">
-              <YbcBridgeWaveLogo width={76} cutoutColor="#141923" />
-            </div>
-            <div className="w-14 h-14 rounded-2xl bg-[#FBC11A]/15 border border-[#FBC11A]/35 flex items-center justify-center mx-auto text-[#FBC11A]">
-              <FiClock className="w-7 h-7" />
+            <div className="w-12 h-12 rounded-xl bg-[#0E72ED]/15 border border-[#0E72ED]/35 flex items-center justify-center mx-auto text-[#3B82F6]">
+              <FiClock className="w-6 h-6" />
             </div>
             <div>
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#FBC11A]">
-                YBC Waiting Lobby
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#FBC11A]">
+                Waiting Room
               </span>
-              <h2 className="text-xl font-extrabold mt-1">
-                Room Unlocks in {countdownText || '...'}
+              <h2 className="text-xl font-bold text-white mt-1">
+                Meeting opens in {countdownText || '...'}
               </h2>
-              <p className="text-xs text-[#94A3B8] mt-2 leading-relaxed">
-                Keep this tab open! The video room unlocks automatically 5
-                minutes before your scheduled session with{' '}
+              <p className="text-xs text-[#9CA3AF] mt-2 leading-relaxed">
+                Keep this tab open. Your 1:1 room unlocks automatically 5
+                minutes before the scheduled start with{' '}
                 <strong className="text-white">
                   {otherPeer?.name || 'your partner'}
                 </strong>
                 .
               </p>
             </div>
-            <div className="bg-[#0B0E14] border border-[#252F42] rounded-2xl p-4 text-left text-xs space-y-2">
+            <div className="bg-[#121317] border border-white/[0.08] rounded-xl p-4 text-left text-xs space-y-2">
               <div className="flex justify-between">
-                <span className="text-[#94A3B8]">Joining As:</span>
-                <span className="font-bold text-white">
+                <span className="text-[#9CA3AF]">Topic</span>
+                <span className="font-semibold text-white truncate max-w-[65%] text-right">
+                  {sessionData?.topic || '1:1 Session'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#9CA3AF]">Joining As</span>
+                <span className="font-semibold text-white">
                   {myName} ({myRole === 'expert' ? 'Mentor' : 'Learner'})
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#94A3B8]">Duration:</span>
-                <span className="font-bold text-[#10B981]">
+                <span className="text-[#9CA3AF]">Duration</span>
+                <span className="font-semibold text-[#22C55E]">
                   {durationMins} Minutes
                 </span>
               </div>
@@ -1958,60 +1840,159 @@ function MeetRoomContent() {
           </motion.div>
         )}
 
+        {/* STATE C: ZOOM-STYLE PRE-JOIN LOBBY */}
         {status === 'ready_lobby' && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.97 }}
+            initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="m-auto max-w-lg w-full bg-[#141923] border border-[#252F42] rounded-3xl p-6 space-y-5 shadow-2xl"
+            className="m-auto max-w-md w-[92%] bg-[#1A1C21] border border-white/10 rounded-2xl p-6 space-y-5 shadow-2xl"
           >
-            <div className="flex items-center justify-between border-b border-[#252F42] pb-4 gap-3">
+            <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] pb-4">
               <div>
-                <span className="text-[11px] font-extrabold text-[#10B981] uppercase tracking-wider">
-                  ● Room Unlocked &amp; Ready
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#22C55E]">
+                  <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
+                  Room Unlocked &amp; Ready
                 </span>
-                <h2 className="text-lg md:text-xl font-extrabold mt-0.5 text-[#F8FAFC]">
-                  Join as {myName} ({myRole === 'expert' ? 'Mentor' : 'Learner'}
-                  )
+                <h2 className="text-lg font-bold mt-1 text-white">
+                  {sessionData?.topic || '1:1 Mentorship Session'}
                 </h2>
+                <p className="text-xs text-[#9CA3AF] mt-0.5">
+                  With {otherPeer?.name} ({otherPeer?.designation})
+                </p>
               </div>
-              <YbcBridgeWaveLogo width={64} cutoutColor="#141923" />
+              <span className="rounded-lg bg-white/[0.06] border border-white/10 px-2.5 py-1 text-[11px] font-semibold text-white shrink-0">
+                {durationMins} min
+              </span>
             </div>
 
-            <div className="bg-[#0B0E14] border border-[#252F42] rounded-2xl p-4 space-y-2 text-xs">
-              <p className="font-bold text-white text-sm">
-                1:1 Session with {otherPeer?.name} ({otherPeer?.designation})
-              </p>
-              <p className="text-[#94A3B8]">Topic: {sessionData?.topic}</p>
-              <p className="text-[#FBC11A] text-[11px] pt-1 leading-relaxed flex items-start gap-1.5">
-                <FiLock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <div className="bg-[#121317] border border-white/[0.08] rounded-xl p-4 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[#9CA3AF]">Joining as</span>
+                <span className="font-semibold text-white">
+                  {myName} • {myRole === 'expert' ? 'Mentor' : 'Learner'}
+                </span>
+              </div>
+              <p className="text-[#9CA3AF] text-[11px] pt-2 border-t border-white/[0.07] leading-relaxed flex items-start gap-2">
+                <FiLock className="w-3.5 h-3.5 text-[#FBC11A] shrink-0 mt-0.5" />
                 <span>
-                  Strict 1:1 Security: Only 1 active device is permitted per
-                  account. Joining on this browser automatically disconnects any
-                  open session on your phone.
+                  1:1 Encrypted Session. Joining on this browser automatically
+                  disconnects any open session on another device.
                 </span>
               </p>
             </div>
 
             <button
               onClick={startCall}
-              className="w-full py-3.5 rounded-2xl bg-[#FBC11A] hover:bg-[#fcd04c] text-[#0B0E14] font-black text-sm shadow-lg flex items-center justify-center gap-2 transition cursor-pointer"
+              className="w-full py-3 rounded-xl bg-[#0E72ED] hover:bg-[#0B5EC7] text-white font-semibold text-sm shadow-lg flex items-center justify-center gap-2 transition cursor-pointer"
             >
-              <FiVideo className="w-4 h-4" /> Join {durationMins}m Video Session
-              Now
+              <FiVideo className="w-4 h-4" /> Join Meeting
             </button>
           </motion.div>
         )}
 
-        {/* STATE D: ACTIVE VIDEO CALL WORKSPACE */}
+        {/* STATE D: ACTIVE ZOOM-STYLE VIDEO WORKSPACE */}
         {status === 'in_call' && (
           <>
-            <div className="flex-1 h-full relative flex flex-col overflow-hidden">
+            <div className="flex-1 h-full relative flex flex-col overflow-hidden p-2.5 sm:p-3.5">
+              {/* FLOATING TOP-LEFT OVERLAY (ZOOM ENCRYPTION SHIELD + TOPIC + LIVE TIMER) */}
+              <div className="absolute top-4 left-4 z-20 flex items-center gap-1.5 max-w-[62%]">
+                <button
+                  onClick={() => setInfoOpen(true)}
+                  title="Meeting Info & 50% Fair-Play Status"
+                  className="bg-black/65 hover:bg-black/80 backdrop-blur-md border border-white/10 h-8 px-2.5 rounded-lg flex items-center gap-2 transition cursor-pointer min-w-0"
+                >
+                  <FiShield
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      isScreenSharing ? 'text-[#FBC11A]' : 'text-[#22C55E]'
+                    }`}
+                  />
+                  <span className="text-[11px] font-semibold text-white truncate hidden sm:inline max-w-[190px]">
+                    {sessionData?.topic || 'YBC 1:1'}
+                  </span>
+                  <span
+                    className={`text-[11px] font-bold tabular-nums pl-1.5 sm:border-l sm:border-white/15 shrink-0 ${
+                      isOvertime
+                        ? 'text-[#EF4444]'
+                        : isLowTime
+                        ? 'text-[#FBC11A]'
+                        : 'text-[#E2E8F0]'
+                    }`}
+                  >
+                    {isOvertime
+                      ? `+${formatMMSS(Math.abs(remainingSeconds))}`
+                      : formatMMSS(remainingSeconds)}
+                  </span>
+                </button>
+              </div>
+
+              {/* FLOATING TOP-CENTER SCREEN SHARE PILL (AUTHENTIC ZOOM GREEN/RED BAR) */}
+              {isScreenSharing && (
+                <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 flex items-center overflow-hidden rounded-lg shadow-xl border border-white/10">
+                  <div className="bg-[#22C55E] text-[#052E16] px-3 py-1.5 text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap">
+                    <FiMonitor className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">You are screen sharing</span>
+                    <span className="sm:hidden">Sharing</span>
+                  </div>
+                  <button
+                    onClick={toggleScreenShare}
+                    className="bg-[#DC2626] hover:bg-[#B91C1C] text-white px-3 py-1.5 text-[11px] font-bold cursor-pointer transition whitespace-nowrap"
+                  >
+                    Stop Share
+                  </button>
+                </div>
+              )}
+
+              {/* FLOATING TOP-RIGHT OVERLAY (ZOOM VIEW SWITCHER + FULLSCREEN + AUDIO FIX) */}
+              <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5">
+                {audioBlocked && (
+                  <button
+                    onClick={() => {
+                      roomRef.current?.startAudio();
+                      if (roomRef.current) syncRoomTracks(roomRef.current);
+                      setAudioBlocked(false);
+                    }}
+                    className="bg-[#FBC11A] text-[#111215] h-8 px-3 rounded-lg text-[11px] font-bold flex items-center gap-1.5 animate-pulse cursor-pointer shadow-lg"
+                  >
+                    <FiVolume2 className="w-3.5 h-3.5" /> Unmute Audio
+                  </button>
+                )}
+
+                <button
+                  onClick={cycleLayoutMode}
+                  title="Switch View (Gallery / Speaker / Split)"
+                  className="bg-black/65 hover:bg-black/80 backdrop-blur-md border border-white/10 h-8 px-2.5 rounded-lg text-[11px] font-medium text-white flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  {layoutMode === 'horizontal_split' ? (
+                    <FiColumns className="w-3.5 h-3.5" />
+                  ) : layoutMode === 'vertical_split' ? (
+                    <FiGrid className="w-3.5 h-3.5" />
+                  ) : (
+                    <FiLayers className="w-3.5 h-3.5" />
+                  )}
+                  <span className="hidden sm:inline">{layoutLabel}</span>
+                </button>
+
+                <button
+                  onClick={toggleFullscreen}
+                  title="Toggle Fullscreen"
+                  aria-label="Toggle Fullscreen"
+                  className="bg-black/65 hover:bg-black/80 backdrop-blur-md border border-white/10 w-8 h-8 rounded-lg hidden sm:flex items-center justify-center text-white transition cursor-pointer"
+                >
+                  {isFullscreen ? (
+                    <FiMinimize2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <FiMaximize2 className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+
+              {/* VIDEO STAGE */}
               {screenShareTrack ? (
                 <div className="w-full h-full flex flex-col lg:flex-row gap-2.5 overflow-hidden">
-                  <div className="flex-[3] h-full min-h-[260px] relative bg-[#05070A] border border-[#252F42] rounded-2xl overflow-hidden flex flex-col">
-                    <div className="bg-[#141923]/95 px-3.5 py-2 flex items-center justify-between gap-2 border-b border-[#252F42] shrink-0 z-10">
-                      <div className="flex items-center gap-2 text-xs font-bold text-[#FBC11A] min-w-0">
-                        <FiMonitor className="w-4 h-4 shrink-0" />
+                  <div className="flex-[3] h-full min-h-[260px] relative bg-[#090A0C] border border-white/10 rounded-xl overflow-hidden flex flex-col">
+                    <div className="bg-[#18191D] px-3.5 py-2 flex items-center justify-between gap-2 border-b border-white/[0.08] shrink-0 z-10">
+                      <div className="flex items-center gap-2 text-xs font-medium text-[#E2E8F0] min-w-0">
+                        <FiMonitor className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
                         <span className="truncate">
                           {screenShareOwner === 'local'
                             ? 'You are presenting your screen'
@@ -2020,30 +2001,20 @@ function MeetRoomContent() {
                               } is presenting their screen`}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          onClick={() => setHideFilmstripInShare((h) => !h)}
-                          className="inline-flex items-center gap-1.5 bg-[#1B2230] hover:bg-[#252F42] border border-[#252F42] text-white text-[11px] font-bold px-2.5 py-1 rounded-lg cursor-pointer transition"
-                        >
-                          {hideFilmstripInShare ? (
-                            <>
-                              <FiMinimize2 className="w-3 h-3" /> Show Cams
-                            </>
-                          ) : (
-                            <>
-                              <FiMaximize2 className="w-3 h-3" /> Full View
-                            </>
-                          )}
-                        </button>
-                        {isScreenSharing && (
-                          <button
-                            onClick={toggleScreenShare}
-                            className="bg-[#EF4444] hover:bg-red-600 text-white text-[11px] font-extrabold px-3 py-1 rounded-lg cursor-pointer transition"
-                          >
-                            Stop
-                          </button>
+                      <button
+                        onClick={() => setHideFilmstripInShare((h) => !h)}
+                        className="inline-flex items-center gap-1.5 bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-white text-[11px] font-medium px-2.5 py-1 rounded-md cursor-pointer transition shrink-0"
+                      >
+                        {hideFilmstripInShare ? (
+                          <>
+                            <FiMinimize2 className="w-3 h-3" /> Show Video
+                          </>
+                        ) : (
+                          <>
+                            <FiMaximize2 className="w-3 h-3" /> Expand
+                          </>
                         )}
-                      </div>
+                      </button>
                     </div>
                     <div className="flex-1 relative w-full min-h-[220px]">
                       <LiveKitVideoView
@@ -2055,7 +2026,7 @@ function MeetRoomContent() {
                   </div>
 
                   {!hideFilmstripInShare && (
-                    <div className="flex-1 lg:max-w-[270px] flex flex-row lg:flex-col gap-2.5 h-32 lg:h-full shrink-0">
+                    <div className="flex-1 lg:max-w-[260px] flex flex-row lg:flex-col gap-2.5 h-32 lg:h-full shrink-0">
                       <div className="flex-1 relative">
                         {renderParticipantTile('remote', false)}
                       </div>
@@ -2100,7 +2071,7 @@ function MeetRoomContent() {
               <div
                 className={`pointer-events-none absolute z-20 bg-black/20 px-2.5 py-1 rounded-md ${watermarkPositionClass}`}
               >
-                <span className="text-white/25 text-[10px] font-bold tracking-wide">
+                <span className="text-white/20 text-[10px] font-medium tracking-wide">
                   YBC • Protected 1:1 •{' '}
                   {(myInfo?.name || myName).split(' ')[0]} • #{shortSessionRef}
                 </span>
@@ -2113,7 +2084,7 @@ function MeetRoomContent() {
                     initial={{ opacity: 0, y: -14 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -14 }}
-                    className="absolute top-3 left-1/2 -translate-x-1/2 max-w-md w-[92%] bg-red-600/95 text-white px-4 py-2.5 rounded-2xl text-xs font-extrabold flex items-center gap-2.5 shadow-2xl z-30"
+                    className="absolute top-14 left-1/2 -translate-x-1/2 max-w-md w-[92%] bg-[#DC2626]/95 text-white px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2.5 shadow-2xl z-30"
                   >
                     <FiShield className="w-4 h-4 shrink-0" />
                     <span>{securityBanner}</span>
@@ -2122,8 +2093,8 @@ function MeetRoomContent() {
               </AnimatePresence>
 
               {isReconnecting && (
-                <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-[#FBC11A] text-[#0B0E14] px-4 py-1.5 rounded-full text-xs font-extrabold flex items-center gap-2 shadow-lg z-30">
-                  <div className="w-3.5 h-3.5 border-2 border-[#0B0E14] border-t-transparent rounded-full animate-spin" />
+                <div className="absolute top-14 left-1/2 -translate-x-1/2 bg-[#FBC11A] text-[#111215] px-4 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 shadow-lg z-30">
+                  <div className="w-3.5 h-3.5 border-2 border-[#111215] border-t-transparent rounded-full animate-spin" />
                   Reconnecting to network...
                 </div>
               )}
@@ -2131,13 +2102,13 @@ function MeetRoomContent() {
               <AnimatePresence>
                 {floatingReaction && (
                   <motion.div
-                    initial={{ opacity: 0, y: 20, scale: 0.85 }}
+                    initial={{ opacity: 0, y: 18, scale: 0.88 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -15 }}
-                    className="absolute bottom-5 left-5 bg-[#141923]/95 border border-[#252F42] px-4 py-2 rounded-full flex items-center gap-2.5 shadow-2xl z-30"
+                    exit={{ opacity: 0, y: -14 }}
+                    className="absolute bottom-5 left-5 bg-[#1B1D22]/95 border border-white/15 px-3.5 py-2 rounded-full flex items-center gap-2 shadow-2xl z-30"
                   >
-                    <span className="text-2xl">{floatingReaction.emoji}</span>
-                    <span className="text-xs font-bold text-[#F8FAFC]">
+                    <span className="text-xl">{floatingReaction.emoji}</span>
+                    <span className="text-xs font-semibold text-white">
                       {floatingReaction.sender}
                     </span>
                   </motion.div>
@@ -2145,70 +2116,70 @@ function MeetRoomContent() {
               </AnimatePresence>
             </div>
 
-            {/* REAL-TIME CHAT DRAWER */}
+            {/* ZOOM-STYLE DOCKED RIGHT CHAT PANEL */}
             <AnimatePresence>
               {chatOpen && (
                 <motion.aside
                   initial={{ opacity: 0, x: 40 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: 40 }}
-                  className="fixed inset-x-3 bottom-3 top-16 lg:static lg:w-[350px] bg-[#0B0E14] border border-[#252F42] rounded-3xl lg:rounded-2xl flex flex-col z-40 shadow-2xl overflow-hidden shrink-0"
+                  className="fixed inset-0 lg:static lg:w-[340px] bg-[#16171B] border-l border-white/[0.08] flex flex-col z-40 shadow-2xl overflow-hidden shrink-0"
                 >
-                  <div className="px-4 py-3.5 border-b border-[#252F42] flex items-center justify-between bg-[#141923]">
+                  <div className="px-4 py-3.5 border-b border-white/[0.08] flex items-center justify-between">
                     <div>
-                      <h3 className="text-sm font-extrabold text-[#F8FAFC]">
-                        In-Call Messages
+                      <h3 className="text-sm font-semibold text-white">
+                        Meeting Chat
                       </h3>
-                      <p className="text-[11px] text-[#94A3B8]">
+                      <p className="text-[11px] text-[#9CA3AF]">
                         Synced live with YBC mobile app
                       </p>
                     </div>
                     <button
                       onClick={() => setChatOpen(false)}
                       aria-label="Close Chat"
-                      className="w-9 h-9 rounded-full bg-[#1B2230] hover:bg-[#252F42] flex items-center justify-center cursor-pointer border border-[#252F42]"
+                      className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center cursor-pointer text-[#9CA3AF] hover:text-white transition"
                     >
-                      <FiX className="w-4 h-4 text-[#F8FAFC]" />
+                      <FiX className="w-4 h-4" />
                     </button>
                   </div>
 
-                  <div className="px-3.5 py-2.5 border-b border-[#252F42]/70 flex gap-1.5 overflow-x-auto hide-scrollbar shrink-0">
+                  <div className="px-3 py-2 border-b border-white/[0.06] flex gap-1.5 overflow-x-auto hide-scrollbar shrink-0">
                     {QUICK_CHAT_CHIPS.map((chip) => (
                       <button
                         key={chip}
                         onClick={() => handleSendChat(chip)}
-                        className="bg-[#141923] hover:bg-[#1B2230] text-[#FBC11A] border border-[#252F42] px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap cursor-pointer transition"
+                        className="bg-white/[0.06] hover:bg-white/[0.12] text-[#E2E8F0] border border-white/[0.08] px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap cursor-pointer transition"
                       >
                         {chip}
                       </button>
                     ))}
                   </div>
 
-                  <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+                  <div className="flex-1 overflow-y-auto p-4 space-y-3">
                     {messages.length === 0 ? (
-                      <div className="h-full flex flex-col items-center justify-center text-center text-[#94A3B8] text-xs px-4">
-                        <FiMessageSquare className="w-8 h-8 mb-2 opacity-45" />
+                      <div className="h-full flex flex-col items-center justify-center text-center text-[#9CA3AF] text-xs px-4">
+                        <FiMessageSquare className="w-7 h-7 mb-2 opacity-40" />
                         <p>
-                          No messages yet. Share links, notes, or questions
-                          here!
+                          Messages sent here are visible only during this 1:1
+                          session.
                         </p>
                       </div>
                     ) : (
                       messages.map((m) => (
                         <div
                           key={m.id}
-                          className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs ${
+                          className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs ${
                             m.isLocal
-                              ? 'ml-auto bg-[#FBC11A] text-[#0B0E14] rounded-br-sm font-semibold'
-                              : 'mr-auto bg-[#141923] text-[#F8FAFC] border border-[#252F42] rounded-bl-sm'
+                              ? 'ml-auto bg-[#0E72ED] text-white rounded-br-sm'
+                              : 'mr-auto bg-[#23252C] text-[#F1F5F9] border border-white/[0.06] rounded-bl-sm'
                           }`}
                         >
                           <div
                             className={`flex items-center justify-between gap-3 mb-0.5 text-[10px] ${
-                              m.isLocal ? 'text-[#1E293B]' : 'text-[#94A3B8]'
+                              m.isLocal ? 'text-blue-100' : 'text-[#9CA3AF]'
                             }`}
                           >
-                            <span className="font-extrabold">
+                            <span className="font-semibold">
                               {m.isLocal ? 'You' : m.senderName}
                             </span>
                             <span className="opacity-80">{m.timestamp}</span>
@@ -2222,28 +2193,28 @@ function MeetRoomContent() {
                     <div ref={chatEndRef} />
                   </div>
 
-                  <div className="px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#252F42] bg-[#0B0E14]">
+                  <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-white/[0.08] bg-[#16171B]">
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
                         handleSendChat();
                       }}
-                      className="flex items-center gap-2 bg-[#141923] border border-[#252F42] rounded-full pl-4 pr-1.5 py-1.5 focus-within:border-[#FBC11A]/60 transition"
+                      className="flex items-center gap-2 bg-[#23252C] border border-white/10 rounded-xl pl-3.5 pr-1.5 py-1.5 focus-within:border-[#0E72ED] transition"
                     >
                       <input
                         type="text"
                         value={draftMessage}
                         onChange={(e) => setDraftMessage(e.target.value)}
-                        placeholder="Send a message..."
-                        className="flex-1 bg-transparent text-[#F8FAFC] placeholder-[#94A3B8] text-xs py-1.5 focus:outline-none min-w-0"
+                        placeholder="Type message here..."
+                        className="flex-1 bg-transparent text-white placeholder-[#9CA3AF] text-xs py-1 focus:outline-none min-w-0"
                       />
                       <button
                         type="submit"
                         disabled={!draftMessage.trim()}
                         aria-label="Send Message"
-                        className="w-9 h-9 rounded-full bg-[#FBC11A] disabled:opacity-40 text-[#0B0E14] flex items-center justify-center shrink-0 cursor-pointer transition hover:bg-[#fcd04c]"
+                        className="w-8 h-8 rounded-lg bg-[#0E72ED] hover:bg-[#0B5EC7] disabled:opacity-40 text-white flex items-center justify-center shrink-0 cursor-pointer transition"
                       >
-                        <FiSend className="w-4 h-4" />
+                        <FiSend className="w-3.5 h-3.5" />
                       </button>
                     </form>
                   </div>
@@ -2255,121 +2226,120 @@ function MeetRoomContent() {
 
         {/* STATE E: DUPLICATE IDENTITY KICKED */}
         {status === 'duplicate_kicked' && (
-          <div className="m-auto max-w-md w-full bg-[#141923] border border-[#FBC11A]/45 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
-            <div className="flex justify-center">
-              <YbcBridgeWaveLogo width={68} cutoutColor="#141923" />
-            </div>
-            <FiAlertTriangle className="w-11 h-11 text-[#FBC11A] mx-auto" />
-            <h2 className="text-lg font-extrabold">
+          <div className="m-auto max-w-md w-[92%] bg-[#1A1C21] border border-white/10 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
+            <FiAlertTriangle className="w-10 h-10 text-[#FBC11A] mx-auto" />
+            <h2 className="text-lg font-bold text-white">
               Connected on Another Device
             </h2>
-            <p className="text-xs text-[#94A3B8] leading-relaxed">
+            <p className="text-xs text-[#9CA3AF] leading-relaxed">
               Your account joined this session from another tab or mobile
-              device. For strict 1:1 mentorship security, only one active
-              connection is allowed per participant.
+              device. Only one active connection is allowed per participant.
             </p>
             <button
               onClick={startCall}
-              className="w-full py-3 rounded-2xl bg-[#FBC11A] hover:bg-[#fcd04c] text-[#0B0E14] font-black text-xs cursor-pointer transition"
+              className="w-full py-2.5 rounded-xl bg-[#0E72ED] hover:bg-[#0B5EC7] text-white font-semibold text-xs cursor-pointer transition"
             >
-              Switch Call to This Screen
+              Switch Meeting to This Screen
             </button>
           </div>
         )}
 
         {/* STATE F: CAPACITY / QUOTA FALLBACK */}
         {status === 'quota_exhausted' && (
-          <div className="m-auto max-w-md w-full bg-[#141923] border border-[#60A5FA]/40 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
-            <div className="flex justify-center">
-              <YbcBridgeWaveLogo width={68} cutoutColor="#141923" />
-            </div>
-            <FiShield className="w-11 h-11 text-[#60A5FA] mx-auto" />
-            <h2 className="text-lg font-extrabold">
-              High Video Traffic — Your Booking is 100% Protected
+          <div className="m-auto max-w-md w-[92%] bg-[#1A1C21] border border-white/10 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
+            <FiShield className="w-10 h-10 text-[#3B82F6] mx-auto" />
+            <h2 className="text-lg font-bold text-white">
+              High Video Traffic — Booking Protected
             </h2>
-            <p className="text-xs text-[#94A3B8] leading-relaxed">
-              Video capacity is temporarily busy. We have automatically paused
-              no-show penalties on this booking so neither the learner nor the
-              mentor loses money or ratings.
+            <p className="text-xs text-[#9CA3AF] leading-relaxed">
+              Video capacity is temporarily busy. No-show penalties are
+              automatically paused so neither participant loses money or
+              ratings.
             </p>
             <button
               onClick={verifyTicketAndFetchSession}
-              className="w-full py-3 rounded-2xl bg-[#FBC11A] hover:bg-[#fcd04c] text-[#0B0E14] font-black text-xs flex items-center justify-center gap-2 cursor-pointer transition"
+              className="w-full py-2.5 rounded-xl bg-[#0E72ED] hover:bg-[#0B5EC7] text-white font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer transition"
             >
-              <FiRefreshCw className="w-4 h-4" /> Retry Video Connection
+              <FiRefreshCw className="w-3.5 h-3.5" /> Retry Connection
             </button>
           </div>
         )}
 
         {/* STATE G: MANUALLY LEFT WHILE SESSION WINDOW IS STILL ACTIVE */}
         {status === 'ended' && (
-          <div className="m-auto max-w-md w-full bg-[#141923] border border-[#252F42] rounded-3xl p-6 text-center space-y-4 shadow-2xl">
-            <div className="flex justify-center">
-              <YbcBridgeWaveLogo width={68} cutoutColor="#141923" />
-            </div>
-            <FiCheckCircle className="w-11 h-11 text-[#10B981] mx-auto" />
-            <h2 className="text-lg font-extrabold">
-              You Left the Video Studio
+          <div className="m-auto max-w-md w-[92%] bg-[#1A1C21] border border-white/10 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
+            <FiCheckCircle className="w-10 h-10 text-[#22C55E] mx-auto" />
+            <h2 className="text-lg font-bold text-white">
+              You Left the Meeting
             </h2>
-            <p className="text-xs text-[#94A3B8] leading-relaxed">
-              Your accumulated talk time ({formatMMSS(togetherSeconds)}) has
-              been saved to your YBC account. You can rejoin below while the
-              session window (+10m grace) is active, or rate &amp; review inside
-              the YBC app.
+            <p className="text-xs text-[#9CA3AF] leading-relaxed">
+              Your accumulated talk time ({formatMMSS(togetherSeconds)}) is
+              saved. You can rejoin while the session window (+10m grace) is
+              still active.
             </p>
-            <button
-              onClick={verifyTicketAndFetchSession}
-              className="w-full py-3 rounded-2xl bg-[#FBC11A] hover:bg-[#fcd04c] text-[#0B0E14] font-black text-xs cursor-pointer transition"
-            >
-              Rejoin Video Studio
-            </button>
+            <div className="space-y-2 pt-1">
+              <button
+                onClick={verifyTicketAndFetchSession}
+                className="w-full py-2.5 rounded-xl bg-[#0E72ED] hover:bg-[#0B5EC7] text-white font-semibold text-xs cursor-pointer transition"
+              >
+                Rejoin Meeting
+              </button>
+              <a
+                href="/bookings"
+                className="block w-full py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 text-white font-semibold text-xs transition"
+              >
+                Go to My Bookings
+              </a>
+            </div>
           </div>
         )}
 
         {/* STATE G2: SESSION CONCLUDED (+10M GRACE ENDED — MATCHES MOBILE APP) */}
         {status === 'completed' && (
-          <div className="m-auto max-w-md w-full bg-[#141923] border border-[#10B981]/35 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
-            <div className="flex justify-center">
-              <YbcBridgeWaveLogo width={68} cutoutColor="#141923" />
+          <div className="m-auto max-w-md w-[92%] bg-[#1A1C21] border border-white/10 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
+            <div className="w-14 h-14 rounded-full bg-[#22C55E]/15 border border-[#22C55E]/35 flex items-center justify-center mx-auto">
+              <FiCheckCircle className="w-8 h-8 text-[#22C55E]" />
             </div>
-            <div className="w-16 h-16 rounded-full bg-[#10B981]/15 border border-[#10B981]/40 flex items-center justify-center mx-auto">
-              <FiCheckCircle className="w-9 h-9 text-[#10B981]" />
-            </div>
-            <h2 className="text-lg font-extrabold text-[#F8FAFC]">
-              Session Concluded
-            </h2>
-            <p className="text-xs text-[#94A3B8] leading-relaxed">
+            <h2 className="text-lg font-bold text-white">Session Concluded</h2>
+            <p className="text-xs text-[#9CA3AF] leading-relaxed">
               Your {durationMins}-minute 1:1 session
-              {sessionData?.topic ? ` on "${sessionData.topic}"` : ''} and its
-              10-minute grace window have ended. Your talk time (
-              {formatMMSS(togetherSeconds)}) is saved—open the YBC mobile app to
-              {myRole === 'student'
-                ? ' rate & review your mentor.'
-                : ' check your Bookings & Wallet.'}
+              {sessionData?.topic ? ` on "${sessionData.topic}"` : ''} has
+              ended. Total talk time saved: {formatMMSS(togetherSeconds)}.
             </p>
-            <a
-              href="https://ybconnect.in"
-              className="block w-full py-3 rounded-2xl bg-[#FBC11A] hover:bg-[#fcd04c] text-[#0B0E14] font-black text-xs transition"
-            >
-              Back to YBC Home
-            </a>
+            <div className="space-y-2 pt-1">
+              <a
+                href="/bookings"
+                className="block w-full py-2.5 rounded-xl bg-[#0E72ED] hover:bg-[#0B5EC7] text-white font-semibold text-xs transition"
+              >
+                {myRole === 'student'
+                  ? 'Rate Session in My Bookings'
+                  : 'View My Bookings'}
+              </a>
+              <a
+                href={PLAY_STORE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block w-full py-2.5 rounded-xl bg-[#FBC11A] hover:bg-[#eab308] text-[#111215] font-bold text-xs transition"
+              >
+                Download YBC App for Better Experience
+              </a>
+            </div>
           </div>
         )}
 
         {/* STATE H: ERROR */}
         {status === 'error' && (
-          <div className="m-auto max-w-md w-full bg-[#141923] border border-[#EF4444]/40 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
-            <div className="flex justify-center">
-              <YbcBridgeWaveLogo width={68} cutoutColor="#141923" />
-            </div>
-            <FiAlertTriangle className="w-11 h-11 text-[#EF4444] mx-auto" />
-            <h2 className="text-lg font-extrabold">Unable to Join Session</h2>
-            <p className="text-xs text-[#94A3B8] leading-relaxed">
+          <div className="m-auto max-w-md w-[92%] bg-[#1A1C21] border border-[#EF4444]/35 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
+            <FiAlertTriangle className="w-10 h-10 text-[#EF4444] mx-auto" />
+            <h2 className="text-lg font-bold text-white">
+              Unable to Join Meeting
+            </h2>
+            <p className="text-xs text-[#9CA3AF] leading-relaxed">
               {errorMessage}
             </p>
             <button
               onClick={verifyTicketAndFetchSession}
-              className="w-full py-3 rounded-2xl bg-[#FBC11A] hover:bg-[#fcd04c] text-[#0B0E14] font-black text-xs cursor-pointer transition"
+              className="w-full py-2.5 rounded-xl bg-[#0E72ED] hover:bg-[#0B5EC7] text-white font-semibold text-xs cursor-pointer transition"
             >
               Try Again
             </button>
@@ -2378,89 +2348,85 @@ function MeetRoomContent() {
       </main>
 
       {/* ====================================================================
-          3. REACTION STRIP + FLOATING STUDIO CONTROL DOCK
+          ZOOM-STYLE DOCKED BOTTOM CONTROL BAR (ICON + LABEL, CLEAN & FLAT)
       ==================================================================== */}
       {status === 'in_call' && (
-        <footer className="px-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] pt-1 bg-[#0B0E14] flex flex-col items-center gap-2 shrink-0 z-20">
-          <div className="flex items-center gap-1.5 md:gap-2 overflow-x-auto hide-scrollbar max-w-full px-1">
-            {REACTION_EMOJIS.map((emoji) => (
-              <button
-                key={emoji}
-                onClick={() => handleSendReaction(emoji)}
-                className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-[#141923] hover:bg-[#1B2230] border border-[#252F42] flex items-center justify-center text-sm md:text-base transition cursor-pointer shrink-0"
-              >
-                {emoji}
-              </button>
-            ))}
-            <button
-              onClick={handleToggleHandRaise}
-              className={`h-8 md:h-9 px-3 rounded-full text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer shrink-0 ${
-                handRaised
-                  ? 'bg-[#FBC11A] text-[#0B0E14] border-[#FBC11A] font-extrabold'
-                  : 'bg-[#141923] hover:bg-[#1B2230] text-[#F8FAFC] border-[#252F42]'
-              }`}
-            >
-              <span>✋</span>
-              <span>{handRaised ? 'Lower' : 'Raise Hand'}</span>
-            </button>
-          </div>
-
-          <div className="bg-[#141923]/95 backdrop-blur-md border border-[#252F42] px-3 sm:px-4 py-2 rounded-full flex items-center gap-2 sm:gap-3 shadow-2xl max-w-full">
+        <footer className="relative bg-[#16171B] border-t border-white/[0.08] px-3 sm:px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2 shrink-0 z-30">
+          {/* LEFT: AUDIO & VIDEO CONTROLS */}
+          <div className="flex items-center gap-1 sm:gap-1.5">
             <button
               onClick={toggleMic}
-              title={isMicEnabled ? 'Mute Microphone' : 'Unmute Microphone'}
-              aria-label={isMicEnabled ? 'Mute Microphone' : 'Unmute Microphone'}
-              className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition cursor-pointer border ${
+              title={isMicEnabled ? 'Mute' : 'Unmute'}
+              className={`min-w-[54px] sm:min-w-[68px] py-1.5 px-2 rounded-lg flex flex-col items-center justify-center gap-1 transition cursor-pointer ${
                 isMicEnabled
-                  ? 'bg-[#1B2230] hover:bg-[#252F42] border-white/[0.06] text-white'
-                  : 'bg-[#EF4444] border-[#EF4444] text-white'
+                  ? 'text-[#E2E8F0] hover:bg-white/[0.08]'
+                  : 'text-[#EF4444] bg-[#EF4444]/10 hover:bg-[#EF4444]/20'
               }`}
             >
               {isMicEnabled ? (
-                <FiMic className="w-5 h-5" />
+                <FiMic className="w-[18px] h-[18px]" />
               ) : (
-                <FiMicOff className="w-5 h-5" />
+                <FiMicOff className="w-[18px] h-[18px]" />
               )}
+              <span className="text-[10px] font-medium leading-none">
+                {isMicEnabled ? 'Mute' : 'Unmute'}
+              </span>
             </button>
 
             <button
               onClick={toggleCam}
-              title={isCamEnabled ? 'Turn Off Camera' : 'Turn On Camera'}
-              aria-label={isCamEnabled ? 'Turn Off Camera' : 'Turn On Camera'}
-              className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition cursor-pointer border ${
+              title={isCamEnabled ? 'Stop Video' : 'Start Video'}
+              className={`min-w-[54px] sm:min-w-[68px] py-1.5 px-2 rounded-lg flex flex-col items-center justify-center gap-1 transition cursor-pointer ${
                 isCamEnabled
-                  ? 'bg-[#1B2230] hover:bg-[#252F42] border-white/[0.06] text-white'
-                  : 'bg-[#EF4444] border-[#EF4444] text-white'
+                  ? 'text-[#E2E8F0] hover:bg-white/[0.08]'
+                  : 'text-[#EF4444] bg-[#EF4444]/10 hover:bg-[#EF4444]/20'
               }`}
             >
               {isCamEnabled ? (
-                <FiVideo className="w-5 h-5" />
+                <FiVideo className="w-[18px] h-[18px]" />
               ) : (
-                <FiVideoOff className="w-5 h-5" />
+                <FiVideoOff className="w-[18px] h-[18px]" />
               )}
+              <span className="text-[10px] font-medium leading-none">
+                {isCamEnabled ? 'Stop Video' : 'Start Video'}
+              </span>
             </button>
 
             <button
               onClick={flipOrSwitchCamera}
               title="Switch Camera"
-              aria-label="Switch Camera"
-              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#1B2230] hover:bg-[#252F42] border border-white/[0.06] text-white flex items-center justify-center transition cursor-pointer"
+              className="hidden md:flex min-w-[60px] py-1.5 px-2 rounded-lg flex-col items-center justify-center gap-1 text-[#E2E8F0] hover:bg-white/[0.08] transition cursor-pointer"
             >
-              <FiRefreshCcw className="w-4 h-4" />
+              <FiRefreshCcw className="w-[17px] h-[17px]" />
+              <span className="text-[10px] font-medium leading-none">Flip</span>
+            </button>
+          </div>
+
+          {/* CENTER: SECURITY, SHARE SCREEN, CHAT, REACTIONS, SETTINGS */}
+          <div className="flex items-center gap-1 sm:gap-2">
+            <button
+              onClick={() => setInfoOpen(true)}
+              title="Session Info & 50% Rule"
+              className="hidden sm:flex min-w-[64px] py-1.5 px-2 rounded-lg flex-col items-center justify-center gap-1 text-[#E2E8F0] hover:bg-white/[0.08] transition cursor-pointer"
+            >
+              <FiShield className="w-[18px] h-[18px] text-[#22C55E]" />
+              <span className="text-[10px] font-medium leading-none">
+                Security
+              </span>
             </button>
 
             <button
               onClick={toggleScreenShare}
               disabled={isTogglingScreenShare}
-              title={isScreenSharing ? 'Stop Screen Share' : 'Share Screen'}
-              className={`h-10 sm:h-11 px-3 sm:px-3.5 rounded-full flex items-center gap-2 text-xs font-extrabold transition cursor-pointer border disabled:opacity-60 ${
+              title={isScreenSharing ? 'Stop Share' : 'Share Screen'}
+              className={`min-w-[56px] sm:min-w-[78px] py-1.5 px-2.5 rounded-lg flex flex-col items-center justify-center gap-1 transition cursor-pointer disabled:opacity-50 ${
                 isScreenSharing
-                  ? 'bg-[#FBC11A] text-[#0B0E14] border-[#FBC11A]'
-                  : 'bg-[#1B2230] hover:bg-[#252F42] border-white/[0.06] text-white'
+                  ? 'bg-[#22C55E]/15 text-[#22C55E] border border-[#22C55E]/40'
+                  : 'text-[#22C55E] hover:bg-white/[0.08]'
               }`}
             >
-              <FiMonitor className="w-4 h-4" />
-              <span className="hidden sm:inline">
+              <FiMonitor className="w-[18px] h-[18px]" />
+              <span className="text-[10px] font-semibold leading-none whitespace-nowrap">
                 {isTogglingScreenShare
                   ? 'Starting...'
                   : isScreenSharing
@@ -2471,29 +2437,97 @@ function MeetRoomContent() {
 
             <button
               onClick={() => setChatOpen(!chatOpen)}
-              title="In-Call Chat"
-              aria-label="In-Call Chat"
-              className={`relative w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition cursor-pointer border ${
+              title="Chat"
+              className={`relative min-w-[52px] sm:min-w-[64px] py-1.5 px-2 rounded-lg flex flex-col items-center justify-center gap-1 transition cursor-pointer ${
                 chatOpen
-                  ? 'bg-[#60A5FA] text-[#0B0E14] border-[#60A5FA]'
-                  : 'bg-[#1B2230] hover:bg-[#252F42] border-white/[0.06] text-white'
+                  ? 'bg-[#0E72ED]/20 text-[#60A5FA]'
+                  : 'text-[#E2E8F0] hover:bg-white/[0.08]'
               }`}
             >
-              <FiMessageSquare className="w-5 h-5" />
+              <FiMessageSquare className="w-[18px] h-[18px]" />
+              <span className="text-[10px] font-medium leading-none">Chat</span>
               {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#EF4444] text-white text-[10px] font-black flex items-center justify-center border-2 border-[#141923]">
+                <span className="absolute top-0.5 right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[#EF4444] text-white text-[9px] font-bold flex items-center justify-center">
                   {unreadCount > 9 ? '9+' : unreadCount}
                 </span>
               )}
             </button>
 
+            {/* REACTIONS POPOVER BUTTON (ZOOM STYLE) */}
+            <div className="relative">
+              <button
+                onClick={() => setReactionsOpen((v) => !v)}
+                title="Reactions & Raise Hand"
+                className={`min-w-[54px] sm:min-w-[68px] py-1.5 px-2 rounded-lg flex flex-col items-center justify-center gap-1 transition cursor-pointer ${
+                  reactionsOpen || handRaised
+                    ? 'bg-[#FBC11A]/15 text-[#FBC11A]'
+                    : 'text-[#E2E8F0] hover:bg-white/[0.08]'
+                }`}
+              >
+                <FiSmile className="w-[18px] h-[18px]" />
+                <span className="text-[10px] font-medium leading-none">
+                  Reactions
+                </span>
+              </button>
+
+              <AnimatePresence>
+                {reactionsOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 10, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 8, scale: 0.96 }}
+                    className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-[#22242A] border border-white/15 rounded-xl p-2.5 shadow-2xl z-40 w-56 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      {REACTION_EMOJIS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          onClick={() => handleSendReaction(emoji)}
+                          className="w-9 h-9 rounded-lg hover:bg-white/10 flex items-center justify-center text-lg transition cursor-pointer"
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      onClick={handleToggleHandRaise}
+                      className={`w-full py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                        handRaised
+                          ? 'bg-[#FBC11A] text-[#111215]'
+                          : 'bg-white/[0.07] hover:bg-white/[0.12] text-white'
+                      }`}
+                    >
+                      <span>✋</span>
+                      <span>{handRaised ? 'Lower Hand' : 'Raise Hand'}</span>
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            <button
+              onClick={() => {
+                loadMediaDevices();
+                setDeviceModalOpen(true);
+              }}
+              title="Audio & Video Settings"
+              className="hidden md:flex min-w-[64px] py-1.5 px-2 rounded-lg flex-col items-center justify-center gap-1 text-[#E2E8F0] hover:bg-white/[0.08] transition cursor-pointer"
+            >
+              <FiSettings className="w-[18px] h-[18px]" />
+              <span className="text-[10px] font-medium leading-none">
+                Settings
+              </span>
+            </button>
+          </div>
+
+          {/* RIGHT: ZOOM RED LEAVE BUTTON */}
+          <div className="flex items-center">
             <button
               onClick={() => setLeaveConfirmOpen(true)}
-              title="Leave Call"
-              aria-label="Leave Call"
-              className="h-10 sm:h-11 px-4 sm:px-5 rounded-full bg-[#EF4444] hover:bg-red-600 text-white font-extrabold text-xs flex items-center gap-2 transition cursor-pointer"
+              title="Leave Meeting"
+              className="h-9 px-4 sm:px-5 rounded-lg bg-[#E02828] hover:bg-[#C61F1F] text-white font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer shadow-sm"
             >
-              <FiPhoneOff className="w-4 h-4" />
+              <FiPhoneOff className="w-3.5 h-3.5 sm:hidden" />
               <span className="hidden sm:inline">Leave</span>
             </button>
           </div>
@@ -2502,15 +2536,15 @@ function MeetRoomContent() {
 
       {/* TAB-HIDDEN PRIVACY CURTAIN (AUTO-PAUSED WHILE SCREEN SHARING) */}
       {isTabHiddenCurtain && status === 'in_call' && (
-        <div className="fixed inset-0 bg-[#0B0E14] z-[999] flex flex-col items-center justify-center text-center px-6">
-          <YbcBridgeWaveLogo width={90} cutoutColor="#0B0E14" />
-          <div className="w-16 h-16 rounded-full bg-[#10B981]/15 border border-[#10B981]/45 flex items-center justify-center mt-5 mb-3">
-            <FiShield className="w-8 h-8 text-[#10B981]" />
+        <div className="fixed inset-0 bg-[#111215] z-[999] flex flex-col items-center justify-center text-center px-6">
+          <YbcBridgeWaveLogo width={84} cutoutColor="#111215" />
+          <div className="w-14 h-14 rounded-full bg-[#22C55E]/15 border border-[#22C55E]/40 flex items-center justify-center mt-5 mb-3">
+            <FiShield className="w-7 h-7 text-[#22C55E]" />
           </div>
-          <h3 className="text-lg font-extrabold text-[#F8FAFC]">
+          <h3 className="text-base font-bold text-white">
             1:1 Session Protected
           </h3>
-          <p className="text-xs text-[#94A3B8] max-w-xs mt-1.5 leading-relaxed">
+          <p className="text-xs text-[#9CA3AF] max-w-xs mt-1.5 leading-relaxed">
             Video frames are shielded while this tab is hidden to protect
             session privacy.
           </p>
@@ -2524,40 +2558,40 @@ function MeetRoomContent() {
         {infoOpen && (
           <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
             <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="max-w-lg w-full bg-[#0B0E14] border border-[#252F42] rounded-3xl p-5 md:p-6 space-y-3.5 shadow-2xl max-h-[85vh] overflow-y-auto"
+              exit={{ opacity: 0, scale: 0.96 }}
+              className="max-w-lg w-full bg-[#1A1C21] border border-white/10 rounded-2xl p-5 md:p-6 space-y-3.5 shadow-2xl max-h-[85vh] overflow-y-auto"
             >
-              <div className="flex items-center justify-between border-b border-[#252F42] pb-3">
-                <h3 className="text-base font-extrabold text-[#F8FAFC]">
-                  Session &amp; Privacy Shield
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+                <h3 className="text-base font-bold text-white">
+                  Meeting Info &amp; Security
                 </h3>
                 <button
                   onClick={() => setInfoOpen(false)}
                   aria-label="Close Session Info"
-                  className="w-8 h-8 rounded-full bg-[#141923] border border-[#252F42] flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center cursor-pointer text-[#9CA3AF] hover:text-white"
                 >
                   <FiX className="w-4 h-4" />
                 </button>
               </div>
 
               <div
-                className={`rounded-2xl p-4 border space-y-1 ${
+                className={`rounded-xl p-4 border space-y-1 ${
                   isScreenSharing
-                    ? 'bg-[#FBC11A]/10 border-[#FBC11A]/40'
-                    : 'bg-[#10B981]/10 border-[#10B981]/35'
+                    ? 'bg-[#FBC11A]/10 border-[#FBC11A]/35'
+                    : 'bg-[#22C55E]/10 border-[#22C55E]/30'
                 }`}
               >
                 <div className="flex items-center gap-2">
                   {isScreenSharing ? (
                     <FiMonitor className="w-4 h-4 text-[#FBC11A]" />
                   ) : (
-                    <FiShield className="w-4 h-4 text-[#10B981]" />
+                    <FiShield className="w-4 h-4 text-[#22C55E]" />
                   )}
                   <p
-                    className={`text-xs font-extrabold ${
-                      isScreenSharing ? 'text-[#FBC11A]' : 'text-[#10B981]'
+                    className={`text-xs font-bold ${
+                      isScreenSharing ? 'text-[#FBC11A]' : 'text-[#22C55E]'
                     }`}
                   >
                     {isScreenSharing
@@ -2565,79 +2599,79 @@ function MeetRoomContent() {
                       : '1:1 Privacy Shield Active'}
                   </p>
                 </div>
-                <p className="text-xs text-[#94A3B8] leading-relaxed">
+                <p className="text-xs text-[#9CA3AF] leading-relaxed">
                   {isScreenSharing
-                    ? 'You can switch tabs or windows freely while presenting. Privacy protection automatically resumes when you stop sharing.'
+                    ? 'You can switch tabs or windows freely while presenting. Privacy protection resumes when you stop sharing.'
                     : 'Private 1:1 session with moving session watermark, single-device lock, and capture deterrence.'}
                 </p>
               </div>
 
-              <div className="bg-[#141923] border border-[#252F42] rounded-2xl p-4 space-y-1">
-                <p className="text-[10px] font-extrabold text-[#94A3B8] uppercase tracking-wider">
+              <div className="bg-[#121317] border border-white/[0.08] rounded-xl p-4 space-y-1">
+                <p className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">
                   SESSION TOPIC
                 </p>
-                <p className="text-sm font-extrabold text-white">
+                <p className="text-sm font-bold text-white">
                   {sessionData?.topic}
                 </p>
-                <p className="text-xs text-[#94A3B8]">
+                <p className="text-xs text-[#9CA3AF]">
                   Booked Package: {durationMins} Minutes • ₹
                   {sessionData?.amount} • +10m Rejoin Grace
                 </p>
               </div>
 
-              <div className="bg-[#141923] border border-[#252F42] rounded-2xl p-4 space-y-1">
-                <p className="text-[10px] font-extrabold text-[#94A3B8] uppercase tracking-wider">
+              <div className="bg-[#121317] border border-white/[0.08] rounded-xl p-4 space-y-1">
+                <p className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">
                   1. SIMULTANEOUS TALK TIME (50% COMPLETION RULE)
                 </p>
                 <p
-                  className={`text-base font-extrabold ${
+                  className={`text-base font-bold ${
                     togetherSeconds >= requiredTalkSec
-                      ? 'text-[#10B981]'
+                      ? 'text-[#22C55E]'
                       : 'text-[#60A5FA]'
                   }`}
                 >
                   {formatMMSS(togetherSeconds)} / {formatMMSS(requiredTalkSec)}{' '}
                   required
                 </p>
-                <p className="text-xs text-[#94A3B8] leading-relaxed">
+                <p className="text-xs text-[#9CA3AF] leading-relaxed">
                   {togetherSeconds >= requiredTalkSec
-                    ? '✅ 50% talk-time threshold reached! Session is verified as completed.'
+                    ? '50% talk-time threshold reached. Session is verified as completed.'
                     : 'Saved across reconnects. Both Mentor and Learner must talk together for at least 50% of the booked duration.'}
                 </p>
               </div>
 
-              <div className="bg-[#141923] border border-[#252F42] rounded-2xl p-4 space-y-1">
-                <p className="text-[10px] font-extrabold text-[#94A3B8] uppercase tracking-wider">
+              <div className="bg-[#121317] border border-white/[0.08] rounded-xl p-4 space-y-1">
+                <p className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">
                   2. MENTOR WAIT PROTECTION (50% SOLO WAIT RULE)
                 </p>
                 <p
-                  className={`text-base font-extrabold ${
+                  className={`text-base font-bold ${
                     expertWaitSeconds >= requiredWaitSec
-                      ? 'text-[#10B981]'
+                      ? 'text-[#22C55E]'
                       : 'text-[#FBC11A]'
                   }`}
                 >
                   {formatMMSS(expertWaitSeconds)} /{' '}
                   {formatMMSS(requiredWaitSec)} waited
                 </p>
-                <p className="text-xs text-[#94A3B8] leading-relaxed">
+                <p className="text-xs text-[#9CA3AF] leading-relaxed">
                   {expertWaitSeconds >= requiredWaitSec
-                    ? '✅ Mentor wait requirement met! Even if the learner never joins or leaves early, mentor payout is protected.'
+                    ? 'Mentor wait requirement met. Payout is protected even if the learner never joins.'
                     : `If the learner does not show up, the mentor must join on time and stay for at least ${formatMMSS(
                         requiredWaitSec
                       )} (50%) to claim a learner no-show payout.`}
                 </p>
               </div>
 
-              <div className="bg-[#141923] border border-[#252F42] rounded-2xl p-4 space-y-2">
-                <p className="text-[10px] font-extrabold text-[#94A3B8] uppercase tracking-wider">
-                  STAGE LAYOUT MODE
+              <div className="bg-[#121317] border border-white/[0.08] rounded-xl p-4 space-y-2">
+                <p className="text-[10px] font-bold text-[#9CA3AF] uppercase tracking-wider">
+                  VIEW LAYOUT
                 </p>
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
-                      { id: 'horizontal_split', label: 'Side-by-Side' },
-                      { id: 'pip', label: 'Floating PiP' },
+                      { id: 'horizontal_split', label: 'Gallery' },
+                      { id: 'pip', label: 'Speaker PiP' },
                       { id: 'vertical_split', label: 'Vertical Split' },
                     ] as const
                   ).map((opt) => (
@@ -2647,10 +2681,10 @@ function MeetRoomContent() {
                         setLayoutMode(opt.id);
                         setInfoOpen(false);
                       }}
-                      className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      className={`py-2 rounded-lg text-xs font-semibold border transition cursor-pointer ${
                         layoutMode === opt.id
-                          ? 'bg-[#FBC11A] text-[#0B0E14] border-[#FBC11A] font-extrabold'
-                          : 'bg-[#0B0E14] text-[#F8FAFC] border-[#252F42]'
+                          ? 'bg-[#0E72ED] text-white border-[#0E72ED]'
+                          : 'bg-[#1A1C21] text-[#E2E8F0] border-white/10 hover:bg-white/[0.08]'
                       }`}
                     >
                       {opt.label}
@@ -2670,19 +2704,19 @@ function MeetRoomContent() {
         {deviceModalOpen && (
           <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
             <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="max-w-md w-full bg-[#0B0E14] border border-[#252F42] rounded-3xl p-6 space-y-4 shadow-2xl"
+              exit={{ opacity: 0, scale: 0.96 }}
+              className="max-w-md w-full bg-[#1A1C21] border border-white/10 rounded-2xl p-6 space-y-4 shadow-2xl"
             >
-              <div className="flex items-center justify-between border-b border-[#252F42] pb-3">
-                <h3 className="text-base font-extrabold">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+                <h3 className="text-base font-bold text-white">
                   Audio &amp; Video Settings
                 </h3>
                 <button
                   onClick={() => setDeviceModalOpen(false)}
                   aria-label="Close Settings"
-                  className="w-8 h-8 rounded-full bg-[#141923] border border-[#252F42] flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center cursor-pointer text-[#9CA3AF] hover:text-white"
                 >
                   <FiX className="w-4 h-4" />
                 </button>
@@ -2690,7 +2724,7 @@ function MeetRoomContent() {
 
               <div className="space-y-3 text-xs">
                 <div>
-                  <label className="block text-[#94A3B8] font-bold mb-1.5">
+                  <label className="block text-[#9CA3AF] font-semibold mb-1.5">
                     Camera
                   </label>
                   <select
@@ -2705,7 +2739,7 @@ function MeetRoomContent() {
                       if (roomRef.current)
                         syncRoomTracks(roomRef.current, true);
                     }}
-                    className="w-full bg-[#141923] border border-[#252F42] rounded-xl px-3 py-2.5 text-white focus:outline-none focus:border-[#FBC11A]"
+                    className="w-full bg-[#121317] border border-white/10 rounded-lg px-3 py-2.5 text-white focus:outline-none focus:border-[#0E72ED]"
                   >
                     {videoDevices.map((d, i) => (
                       <option key={d.deviceId || i} value={d.deviceId}>
@@ -2716,7 +2750,7 @@ function MeetRoomContent() {
                 </div>
 
                 <div>
-                  <label className="block text-[#94A3B8] font-bold mb-1.5">
+                  <label className="block text-[#9CA3AF] font-semibold mb-1.5">
                     Microphone
                   </label>
                   <select
@@ -2729,7 +2763,7 @@ function MeetRoomContent() {
                         id
                       );
                     }}
-                    className="w-full bg-[#141923] border border-[#252F42] rounded-xl px-3 py-2.5 text-white focus:outline-none focus:border-[#FBC11A]"
+                    className="w-full bg-[#121317] border border-white/10 rounded-lg px-3 py-2.5 text-white focus:outline-none focus:border-[#0E72ED]"
                   >
                     {audioDevices.map((d, i) => (
                       <option key={d.deviceId || i} value={d.deviceId}>
@@ -2742,7 +2776,7 @@ function MeetRoomContent() {
 
               <button
                 onClick={() => setDeviceModalOpen(false)}
-                className="w-full py-2.5 rounded-2xl bg-[#FBC11A] hover:bg-[#fcd04c] text-[#0B0E14] font-black text-xs cursor-pointer transition"
+                className="w-full py-2.5 rounded-xl bg-[#0E72ED] hover:bg-[#0B5EC7] text-white font-semibold text-xs cursor-pointer transition"
               >
                 Done
               </button>
@@ -2758,18 +2792,13 @@ function MeetRoomContent() {
         {leaveConfirmOpen && (
           <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
             <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="max-w-sm w-full bg-[#141923] border border-[#252F42] rounded-3xl p-6 space-y-4 text-center shadow-2xl"
+              exit={{ opacity: 0, scale: 0.96 }}
+              className="max-w-sm w-full bg-[#1A1C21] border border-white/10 rounded-2xl p-6 space-y-4 text-center shadow-2xl"
             >
-              <div className="flex justify-center">
-                <YbcBridgeWaveLogo width={56} cutoutColor="#141923" />
-              </div>
-              <h3 className="text-base font-extrabold text-white">
-                Leave Video Call?
-              </h3>
-              <p className="text-xs text-[#94A3B8] leading-relaxed">
+              <h3 className="text-base font-bold text-white">Leave Meeting?</h3>
+              <p className="text-xs text-[#9CA3AF] leading-relaxed">
                 {myRole === 'expert' &&
                 !remoteConnected &&
                 expertWaitSeconds < requiredWaitSec
@@ -2783,15 +2812,15 @@ function MeetRoomContent() {
               <div className="flex gap-2.5 pt-1">
                 <button
                   onClick={() => setLeaveConfirmOpen(false)}
-                  className="flex-1 py-2.5 rounded-2xl bg-[#1B2230] border border-[#252F42] text-white font-bold text-xs cursor-pointer"
+                  className="flex-1 py-2.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 text-white font-semibold text-xs cursor-pointer transition"
                 >
-                  Stay in Call
+                  Cancel
                 </button>
                 <button
                   onClick={confirmLeaveCall}
-                  className="flex-1 py-2.5 rounded-2xl bg-[#EF4444] hover:bg-red-600 text-white font-extrabold text-xs cursor-pointer"
+                  className="flex-1 py-2.5 rounded-xl bg-[#E02828] hover:bg-[#C61F1F] text-white font-semibold text-xs cursor-pointer transition"
                 >
-                  Leave Call
+                  Leave Meeting
                 </button>
               </div>
             </motion.div>
@@ -2806,11 +2835,11 @@ export default function MeetPage() {
   return (
     <Suspense
       fallback={
-        <div className="fixed inset-0 z-[100] h-[100dvh] w-screen bg-[#0B0E14] text-[#F8FAFC] flex flex-col items-center justify-center gap-4 font-bold text-sm">
-          <YbcBridgeWaveLogo width={92} cutoutColor="#0B0E14" />
+        <div className="fixed inset-0 z-[100] h-[100dvh] w-screen bg-[#111215] text-white flex flex-col items-center justify-center gap-4 font-semibold text-sm">
+          <YbcBridgeWaveLogo width={88} cutoutColor="#111215" />
           <BouncingDotsLoader size={8} />
-          <span className="text-xs text-[#94A3B8]">
-            Loading YBC 1:1 Studio...
+          <span className="text-xs text-[#9CA3AF]">
+            Loading YBC Video Studio...
           </span>
         </div>
       }

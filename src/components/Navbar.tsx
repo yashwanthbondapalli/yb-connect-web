@@ -12,18 +12,17 @@ const PLAY_STORE_URL =
 
 const NAV_LINKS = [
   { label: "Home", href: "/" },
-  { label: "About", href: "/about" },
+  { label: "My Bookings", href: "/bookings" },
   { label: "Pricing", href: "/pricing" },
   { label: "Video Guide", href: "/zoom-guide" },
+  { label: "About", href: "/about" },
   { label: "Contact", href: "/contact" },
 ];
 
-// Razor-sharp YBC Bridge + Waving Dots + [Y][B][C] Logo Mark
 function YbcNavLogo() {
   return (
     <div className="flex items-center gap-2.5 select-none">
       <div className="flex flex-col items-center">
-        {/* Bridge Arch + Waving Dots */}
         <svg
           width="48"
           height="18"
@@ -33,7 +32,14 @@ function YbcNavLogo() {
           className="overflow-visible"
         >
           <defs>
-            <linearGradient id="navBridgeGrad" x1="0" y1="15" x2="80" y2="15" gradientUnits="userSpaceOnUse">
+            <linearGradient
+              id="navBridgeGrad"
+              x1="0"
+              y1="15"
+              x2="80"
+              y2="15"
+              gradientUnits="userSpaceOnUse"
+            >
               <stop offset="0%" stopColor="#F15628" />
               <stop offset="50%" stopColor="#F78E23" />
               <stop offset="100%" stopColor="#FBAE28" />
@@ -68,7 +74,6 @@ function YbcNavLogo() {
           />
         </svg>
 
-        {/* Y B C Tiles */}
         <div className="flex items-center gap-[2.5px] -mt-0.5">
           {["Y", "B", "C"].map((letter) => (
             <span
@@ -117,12 +122,10 @@ export default function Navbar() {
       }`}
     >
       <nav className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 h-[72px] flex items-center justify-between">
-        {/* Brand Logo */}
         <Link href="/" className="group flex items-center focus:outline-none">
           <YbcNavLogo />
         </Link>
 
-        {/* Desktop Navigation */}
         <div className="hidden lg:flex items-center gap-1 bg-slate-100/80 p-1 rounded-full border border-slate-200/70">
           {NAV_LINKS.map((link) => {
             const isActive = pathname === link.href;
@@ -149,7 +152,6 @@ export default function Navbar() {
           })}
         </div>
 
-        {/* Right Actions */}
         <div className="flex items-center gap-3">
           <a
             href={PLAY_STORE_URL}
@@ -172,7 +174,6 @@ export default function Navbar() {
         </div>
       </nav>
 
-      {/* Mobile Dropdown Drawer */}
       <AnimatePresence>
         {isOpen && (
           <motion.div

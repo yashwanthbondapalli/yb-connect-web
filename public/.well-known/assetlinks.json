@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.ybconnect.app",
+      "sha256_cert_fingerprints": [
+        "b43dc41088e831f1e30c2f3035a1b48c",
+        "b43dc41088e831f1e30c2f3035a1b48c"
+      ]
+    }
+  }
+]

@@ -1,42 +1,41 @@
 "use client";
 
-import { FaArrowDown } from "react-icons/fa6";
+import { FaGooglePlay, FaMobileScreenButton } from "react-icons/fa6";
+
+const PLAY_STORE_URL =
+  "https://play.google.com/store/apps/details?id=com.ybconnect.app";
 
 export default function DeepLinkButton({ slug }: { slug: string }) {
   const handleDeepLink = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault();
-
-    // Check what kind of device the user is on
     const isAndroid = /Android/i.test(navigator.userAgent);
     const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
 
     if (isAndroid) {
-      // 🚨 FIX: Corrected package to com.ybconnect.app
-      // This string forces the app to open. If it fails, it automatically opens the Play Store!
-      const androidIntent = `intent://u/${slug}#Intent;scheme=mobile;package=com.ybconnect.app;end;`;
-      window.location.href = androidIntent;
+      e.preventDefault();
+      window.location.href = `intent://u/${slug}#Intent;scheme=mobile;package=com.ybconnect.app;S.browser_fallback_url=${encodeURIComponent(
+        PLAY_STORE_URL
+      )};end;`;
     } else if (isIOS) {
-      // iOS Safari usually accepts the raw custom scheme
+      e.preventDefault();
       window.location.href = `mobile://u/${slug}`;
-      
-      // iOS fallback: If the app doesn't open after 2.5 seconds, trigger an alert or App Store link
       setTimeout(() => {
-        alert("Please install the YB Connect app from the App Store.");
-        // window.location.href = "https://apps.apple.com/app/idYOUR_APP_ID";
-      }, 2500);
-    } else {
-      // Desktop fallback
-      alert("Please open this link on a mobile device with the YB Connect app installed.");
+        window.open(PLAY_STORE_URL, "_blank", "noopener,noreferrer");
+      }, 2200);
     }
+    // On desktop, let the normal href open Play Store cleanly in a new tab (no annoying alert!)
   };
 
   return (
     <a
-      href={`mobile://u/${slug}`}
+      href={PLAY_STORE_URL}
+      target="_blank"
+      rel="noopener noreferrer"
       onClick={handleDeepLink}
-      className="w-full bg-[#FACC15] text-black py-4 rounded-2xl font-bold hover:bg-[#EAB308] hover:scale-105 transition-all duration-300 flex items-center justify-center gap-2 text-[15px] shadow-[0_0_20px_rgba(250,204,21,0.4)] cursor-pointer"
+      className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 py-3 px-4 rounded-xl font-bold transition flex items-center justify-center gap-2 text-xs cursor-pointer"
     >
-      Open in App to Book <FaArrowDown />
+      <FaMobileScreenButton className="text-[#0A66C2]" />
+      <span>Open in YBC Mobile App</span>
+      <FaGooglePlay className="text-[11px] text-slate-500" />
     </a>
   );
 }
