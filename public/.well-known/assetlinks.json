@@ -4,10 +4,8 @@
     "target": {
       "namespace": "android_app",
       "package_name": "com.ybconnect.app",
-      "sha256_cert_fingerprints": [
-        "b43dc41088e831f1e30c2f3035a1b48c",
-        "b43dc41088e831f1e30c2f3035a1b48c"
-      ]
+      "sha256_cert_fingerprints":
+        ["AE:A9:A4:5C:A1:72:08:27:5A:CC:07:9E:60:05:F1:0E:E1:0E:27:12:C4:FE:39:94:AA:65:87:22:B2:A8:BC:AC"]
     }
   }
 ]
